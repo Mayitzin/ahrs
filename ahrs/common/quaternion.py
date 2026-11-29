@@ -305,6 +305,8 @@ Footnotes
 
 """
 
+import re
+
 import numpy as np
 from typing import Union, Tuple
 
@@ -1697,34 +1699,383 @@ class Quaternion(np.ndarray):
         axis = np.zeros(3) if angle==0.0 else self.v/denom
         return axis, angle
 
-    def to_angles(self) -> np.ndarray:
+    def to_angles(self, seq: str = 'ZYX') -> np.ndarray:
         """
-        Return corresponding Euler angles of quaternion.
+        .. versionchanged:: 0.4.1
 
-        Given a unit quaternion
-        :math:`\\mathbf{q} = \\begin{pmatrix}q_w & q_x & q_y & q_z\\end{pmatrix}`,
-        its corresponding Euler angles :cite:p:`Wiki_Conversions` are:
+        Return the Euler angles from the Quaternion.
+
+        This is a new implementation based on the excellent work by Evandro
+        Bernardes and Stéphane Viollet :cite:p:`bernardes2022`.
+
+        **Derivation**
+
+        Given a versor (unit quaternion) :math:`\\mathbf{q} = \\begin{bmatrix}
+        q_w & q_x & q_y & q_z \\end{bmatrix}^T`, return the rotation angles
+        :math:`\\begin{bmatrix}\\theta_1 &\\theta_2 &\\theta_3\\end{bmatrix}^T`
+        that represent the same orientation for a given sequence of 3 rotations
+        (e.g., ``'ZYX'``, ``'XYZ'``, etc.)
+
+        When rotation axes are all different, the sequence is called
+        **Tait-Bryan angles**.
+
+        When the first and third rotation axes are the same, the sequence is
+        called **Proper Euler angles**.
+
+        If the rotations occur around a fixed global coordinate system, the
+        angles are called **extrinsic**.
+
+        If the rotations occur sequentially around its local coordinate system,
+        the angles are called **intrinsic**.
+
+        We start with the equivalence between a versor (unit quaternion) and
+        the axis-angle representation of a rotation.
 
         .. math::
+
+            \\mathbf{q} =
             \\begin{bmatrix}
-            \\phi \\\\ \\theta \\\\ \\psi
+                q_w \\\\ \\mathbf{q}_v
             \\end{bmatrix} =
             \\begin{bmatrix}
-            \\mathrm{atan2}\\big(2(q_wq_x + q_yq_z), 1-2(q_x^2+q_y^2)\\big) \\\\
-            \\arcsin\\big(2(q_wq_y - q_zq_x)\\big) \\\\
-            \\mathrm{atan2}\\big(2(q_wq_z + q_xq_y), 1-2(q_y^2+q_z^2)\\big)
+                \\cos\\big(\\frac{\\theta}{2}\\big) \\\\
+                \\sin\\big(\\frac{\\theta}{2}\\big) \\mathbf{v}
+            \\end{bmatrix} =
+            \\begin{bmatrix}
+                \\cos\\big(\\frac{\\theta}{2}\\big) \\\\
+                \\sin\\big(\\frac{\\theta}{2}\\big) v_x \\\\
+                \\sin\\big(\\frac{\\theta}{2}\\big) v_y \\\\
+                \\sin\\big(\\frac{\\theta}{2}\\big) v_z
+            \\end{bmatrix} =
+            \\begin{bmatrix}
+                q_w \\\\ q_x \\\\ q_y \\\\ q_z
             \\end{bmatrix}
+
+        where :math:`\\mathbf{v}=\\begin{bmatrix}v_x & v_y & v_z\\end{bmatrix}^T`
+        is a **unit vector** describing the axis of rotation about which a
+        point rotates by an angle :math:`\\theta`.
+
+        .. note::
+
+            Remember that a **versor** is the unit quaternion commonly used to
+            represent rotations, and it has a norm equal to one:
+
+            .. math::
+
+                \\|\\mathbf{q}\\| = 1
+
+            Likewise, a **unit vector** is a vector, whose norm is also equal
+            to one:
+
+            .. math::
+
+                \\|\\mathbf{v}\\| = 1
+
+        We can decompose this relation as follows:
+
+        .. math::
+
+            \\mathbf{q} =
+            \\begin{bmatrix}
+                c_3 \\\\ s_3\\mathbf{v}
+            \\end{bmatrix} \\otimes
+            \\begin{bmatrix}
+                c_2 \\\\ s_2\\mathbf{v}'
+            \\end{bmatrix} \\otimes
+            \\begin{bmatrix}
+                c_1 \\\\ s_1\\mathbf{v}
+            \\end{bmatrix}
+
+        where, for :math:`0 \\leq \\theta_2 \\leq \\pi`:
+
+        .. math::
+
+            \\begin{eqnarray}
+            s_1 \\equiv \\, & \\sin\\frac{\\theta_1}{2}, & \\; &
+            c_1 \\equiv \\, & \\cos\\frac{\\theta_1}{2} \\\\
+            s_2 \\equiv \\, & \\sin\\frac{\\theta_2}{2}, & \\; &
+            c_2 \\equiv \\, & \\cos\\frac{\\theta_2}{2} \\\\
+            s_3 \\equiv \\, & \\sin\\frac{\\theta_3}{2}, & \\; &
+            c_3 \\equiv \\, & \\cos\\frac{\\theta_3}{2}
+            \\end{eqnarray}
+
+        and :math:`\\mathbf{v}` and :math:`\\mathbf{v}'` are orthonormal unit
+        vectors such that :math:`\\mathbf{v} \\cdot \\mathbf{v}' = 0`. A third
+        orthonormal unit vector can be obtained from their cross product:
+
+        .. math::
+
+            \\mathbf{v}'' = \\varepsilon \\mathbf{v} \\times \\mathbf{v}'
+
+        where :math:`\\varepsilon = \\pm 1`.
+
+        The values of :math:`s_2` and :math:`c_2` are in the range :math:`[-1, 1]`.
+        The authors chose a solution in which :math:`s_2>0`, and :math:`c_2>0`.
+        A factorization with these properties leads to:
+
+        .. math::
+
+            \\mathbf{q} =
+            \\begin{bmatrix}
+                q_w \\\\
+                \\mathbf{q}_v \\cdot \\mathbf{v} \\\\
+                \\mathbf{q}_v \\cdot \\mathbf{v}' \\\\
+                \\varepsilon \\mathbf{q}_v \\cdot \\mathbf{v}''
+            \\end{bmatrix} =
+            \\begin{bmatrix}
+                c_2c_+ \\\\
+                c_2s_+\\mathbf{v} + s_2c_-\\mathbf{v}' + s_2s_-\\varepsilon\\mathbf{v}''
+            \\end{bmatrix}
+
+        with:
+
+        .. math::
+
+            \\begin{eqnarray}
+                s_+ \\equiv \\, & \\sin(\\theta_+) = & \\sin(\\frac{\\theta_3+\\theta_1}{2}) = & c_1s_3 + s_1c_3 \\\\
+                s_- \\equiv \\, & \\sin(\\theta_-) = & \\sin(\\frac{\\theta_3-\\theta_1}{2}) = & c_1s_3 - s_1c_3 \\\\
+                c_+ \\equiv \\, & \\cos(\\theta_+) = & \\cos(\\frac{\\theta_3+\\theta_1}{2}) = & c_1c_3 - s_1s_3 \\\\
+                c_- \\equiv \\, & \\cos(\\theta_-) = & \\cos(\\frac{\\theta_3-\\theta_1}{2}) = & c_1c_3 + s_1s_3
+            \\end{eqnarray}
+
+        using the helper variables:
+
+        .. math::
+
+            \\begin{eqnarray}
+            \\theta_+ & = & \\frac{\\theta_3 + \\theta_1}{2} \\\\ \\\\
+            \\theta_- & = & \\frac{\\theta_3 - \\theta_1}{2}
+            \\end{eqnarray}
+
+        With it we can obtain the following relation between the quaternion and
+        the orthogonal components:
+
+        .. math::
+
+            \\begin{bmatrix}
+                a \\\\ b \\\\ c \\\\ d
+            \\end{bmatrix} & = &
+            \\begin{bmatrix}
+                c_2c_+ \\\\ c_2s_+ \\\\ s_2c_- \\\\ s_2s_-
+            \\end{bmatrix}
+
+        The array :math:`\\begin{bmatrix} b & c & d\\end{bmatrix}^T` is a
+        permutation of the elements of the vector part of the quaternion.
+
+        .. math::
+
+            \\begin{bmatrix}
+                b \\\\ c \\\\ d
+            \\end{bmatrix} & = & \\,
+            \\begin{bmatrix}
+                \\mathbf{v} & \\mathbf{v}' & \\mathbf{v} \\times \\mathbf{v}'
+            \\end{bmatrix}^T
+            \\begin{bmatrix}
+                q_x \\\\ q_y \\\\ q_z
+            \\end{bmatrix}
+
+        From it, we simplify the expression for :math:`\\theta_+` and
+        :math:`\\theta_-`:
+
+        .. math::
+
+            \\begin{eqnarray}
+            \\theta_+ & = & \\arctan2(b, a) \\\\ \\\\
+            \\theta_- & = & \\arctan2(-d, c) \\\\
+            \\end{eqnarray}
+
+        To calculate :math:`\\theta_2`, we see that:
+
+        .. math::
+
+            \\begin{eqnarray}
+            c_2 & = & \\cos\\frac{\\theta_2}{2} = \\sqrt{a^2 + b^2} \\\\ \\\\
+            s_2 & = & \\sin\\frac{\\theta_2}{2} = \\sqrt{c^2 + d^2}
+            \\end{eqnarray}
+
+        Using inverse trigonometrics, we find the solution for :math:`\\theta_2`:
+
+        .. math::
+
+            \\boxed{
+            \\theta_2 = 2 \\arctan2\\big(\\sqrt{c^2 + d^2}, \\sqrt{a^2 + b^2}\\big)
+            }
+
+        This yields the solution for the other two angles:
+
+        .. math::
+
+            \\begin{eqnarray}
+            \\theta_1 & = & \\theta_+ - \\theta_- \\\\
+            \\theta_3 & = & \\theta_+ + \\theta_-
+            \\end{eqnarray}
+
+        However, there are two **Singularities** with this approach:
+
+        - When :math:`\\theta_2=0` : we get :math:`s_2=c=0`, and
+          :math:`\\theta_-` is undefined.
+        - When :math:`\\theta_2=\\pi` : we get :math:`c_2=b=0`, and
+          :math:`\\theta_+` is undefined.
+
+        In both situations, a degree of freedom is lost, and we cannot uniquely
+        determine angles :math:`\\theta_1` and :math:`\\theta_3`. This is known
+        as a `Gimbal Lock <https://en.wikipedia.org/wiki/Gimbal_lock>`_.
+
+        In such cases, we set the undefined angle to zero, or set it to its
+        last known value.
+
+        In this implementation, the angle that is set to zero is the last
+        one of the sequence ``seq``, so that the remaining rotation is absorbed
+        by the first angle. The original article instead sets :math:`\\theta_1`
+        to zero. Both choices give the same orientation.
+
+        **Tait-Bryan angles.** For sequences whose three axes are all different,
+        the second factor of the decomposition is rotated by :math:`\\pi/2`
+        around the middle axis, and the third angle changes sign.
+
+        Writing :math:`\\theta_2' = \\theta_2 + \\pi/2` and :math:`\\theta_3' =
+        \\varepsilon\\theta_3`, the proper-case formulas can be reused. After
+        computing them, the implementation applies
+
+        .. math::
+
+            \\theta_2 \\leftarrow \\theta_2 - \\frac{\\pi}{2}, \\qquad
+            \\theta_3 \\leftarrow \\varepsilon\\,\\theta_3
+
+        where :math:`\\varepsilon = \\pm 1` is the parity of the permutation
+        of the axes, given by the Levi-Civita symbol of their indices.
+
+        **Algorithm Summary.** The steps of the conversion are:
+
+        1. Compute the parity :math:`\\varepsilon`, and combine the components
+           of the quaternion into :math:`(a, b, c, d)`. For proper sequences,
+           this is a simple permutation of :math:`(q_w, q_x, q_y, q_z)`
+           (Eq. 20-22). For Tait-Bryan sequences, the components are combined
+           as :math:`a = q_w - q_j`, :math:`b = q_i + \\varepsilon q_k`,
+           :math:`c = q_j + q_w`, and :math:`d = \\varepsilon q_k - q_i`,
+           where :math:`(i, j, k)` are the indices of the axes.
+        2. Compute the middle angle as
+           :math:`\\theta_2 = 2\\arctan2\\big(\\sqrt{c^2+d^2}, \\sqrt{a^2+b^2}\\big)`
+           (Eq. 33-34). This needs no normalization of the quaternion.
+        3. Compute :math:`\\theta_+ = \\arctan2(b, a)` and
+           :math:`\\theta_- = \\arctan2(d, c)`. Then
+           :math:`\\theta_1 = \\theta_+ - \\theta_-` and
+           :math:`\\theta_3 = \\theta_+ + \\theta_-` (Eq. 32).
+        4. Apply the Tait-Bryan correction if needed, and wrap the angles to
+           the interval :math:`[-\\pi, \\pi]`.
+
+        Since no intermediate rotation matrix is built, the method only needs
+        a few trigonometric functions and permutations of the components.
+
+        Parameters
+        ----------
+        seq : str, default: 'ZYX'
+            Sequence of three rotation axes. Upper-case letters (e.g.,
+            ``'ZYX'``) describe **intrinsic** rotations, and lower-case letters
+            (e.g., ``'zyx'``) describe **extrinsic** rotations. Both cannot be
+            mixed, and consecutive axes must be different.
 
         Returns
         -------
         angles : numpy.ndarray
-            Euler angles of quaternion.
+            Euler angles of quaternion, in radians, in the order given by
+            ``seq``.
+
+        Raises
+        ------
+        ValueError
+            If ``seq`` has not three axes, mixes intrinsic and extrinsic
+            axes, contains invalid axes, or has equal consecutive axes.
+
+        Examples
+        --------
+        Rotation of :math:`\\pi/2` around the X-axis, given as the quaternion
+        :math:`\\begin{bmatrix}\\cos(\\pi/4) & \\sin(\\pi/4) & 0 & 0\\end{bmatrix}`:
+
+        >>> import numpy as np
+        >>> q = Quaternion([np.sqrt(2)/2, np.sqrt(2)/2, 0.0, 0.0])
+        >>> q.to_angles()
+        array([0.        , 0.        , 1.57079633])
+        >>> q.to_angles(seq='ZYZ')
+        array([-1.57079633,  1.57079633,  1.57079633])
+        >>> q.to_angles(seq='xyz')
+        array([1.57079633, 0.        , 0.        ])
+
+        Rotation of :math:`\\pi/4` around the Z-axis:
+
+        >>> q = Quaternion([np.cos(np.pi/8), 0.0, 0.0, np.sin(np.pi/8)])
+        >>> q.to_angles(seq='ZYX')
+        array([0.78539816, 0.        , 0.        ])
 
         """
-        phi = np.arctan2(2.0*(self.w*self.x + self.y*self.z), 1.0 - 2.0*(self.x**2 + self.y**2))
-        theta = np.arcsin(2.0*(self.w*self.y - self.z*self.x))
-        psi = np.arctan2(2.0*(self.w*self.z + self.x*self.y), 1.0 - 2.0*(self.y**2 + self.z**2))
-        return np.array([phi, theta, psi])
+        if len(seq) != 3:
+            raise ValueError(f"Expected 3 axes, got {seq}.")
+
+        intrinsic = (re.match(r'^[XYZ]{1,3}$', seq) is not None)
+        extrinsic = (re.match(r'^[xyz]{1,3}$', seq) is not None)
+        if not (intrinsic or extrinsic):
+            raise ValueError("Expected axes of `seq` to be from either "
+                             "['x', 'y', 'z'] or ['X', 'Y', 'Z'], "
+                             f"got {seq}")
+
+        if any(seq[i] == seq[i+1] for i in range(2)):
+            raise ValueError("Expected consecutive axes to be different, "
+                             f"got {seq}")
+
+        seq = seq.lower()
+        quat = np.roll(self.A, -1)    # Change order to qx, qy, qz, qw
+        if not extrinsic:
+            seq = seq[::-1]
+        i, j, k = ('xyz'.index(axis) for axis in seq)
+        is_proper = i == k
+        if is_proper:
+            k = 3 - i - j # get third axis
+
+        # Check if permutation is even (+1) or odd (-1)
+        sign = (i-j)*(j-k)*(k-i) // 2
+        if is_proper:
+            a, b, c, d = quat[3], quat[i], quat[j], quat[k]*sign
+        else:
+            a = quat[3] - quat[j]
+            b = quat[i] + quat[k]*sign
+            c = quat[j] + quat[3]
+            d = quat[k]*sign - quat[i]
+
+        # Compute second angle
+        eps = 1e-7
+        angles = np.zeros(3)
+        angles[1] = 2.0 * np.arctan2(np.hypot(c, d), np.hypot(a, b))
+
+        half_sum = np.arctan2(b, a)     # == (alpha+gamma)/2
+        half_diff = np.arctan2(-d, c)   # == (alpha-gamma)/2
+        if eps < angles[1] < np.pi - eps:
+            angles[0] = half_sum + half_diff
+            angles[2] = half_sum - half_diff
+        else:
+            print("Gimbal lock detected. Setting third angle to zero, "
+                  "since it is not possible to uniquely determine all angles.")
+            # Only one angle can be determined: store it in the first angle for
+            # extrinsic, or in the third one for intrinsic (before reversal)
+            at_zero = angles[1] < eps
+            angle = 2.0 * (half_sum if at_zero else half_diff)
+            if extrinsic:
+                angles[0] = angle
+            else:
+                angles[2] = angle if at_zero else -angle
+
+        # Wrap angles to [-pi, pi]
+        angles = np.where(angles < -np.pi, angles + 2*np.pi, angles)
+        angles = np.where(angles > np.pi, angles - 2*np.pi, angles)
+
+        # for Tait-Bryan angles
+        if not is_proper:
+            angles[2] *= sign
+            angles[1] -= np.pi / 2
+
+        if not extrinsic:
+            angles = angles[::-1]   # reversal
+
+        return angles
 
     def to_DCM(self) -> np.ndarray:
         """
@@ -2785,20 +3136,9 @@ class QuaternionArray(np.ndarray):
 
     def to_angles(self) -> np.ndarray:
         """
-        Return corresponding roll-pitch-yaw angles of quaternion.
+        .. versionchanged:: 0.4.1
 
-        Having a unit quaternion :math:`\\mathbf{q} = \\begin{pmatrix}q_w & q_x & q_y & q_z\\end{pmatrix}`,
-        its corresponding roll-pitch-yaw angles :cite:p:`Wiki_Conversions` are:
-
-        .. math::
-            \\begin{bmatrix}
-            \\phi \\\\ \\theta \\\\ \\psi
-            \\end{bmatrix} =
-            \\begin{bmatrix}
-            \\mathrm{atan2}\\big(2(q_wq_x + q_yq_z), 1-2(q_x^2+q_y^2)\\big) \\\\
-            \\arcsin\\big(2(q_wq_y - q_zq_x)\\big) \\\\
-            \\mathrm{atan2}\\big(2(q_wq_z + q_xq_y), 1-2(q_y^2+q_z^2)\\big)
-            \\end{bmatrix}
+        Return the Euler angles of all quaternions.
 
         Returns
         -------
