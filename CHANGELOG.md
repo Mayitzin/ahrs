@@ -7,7 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
-- Respect explicitly requested magnetometer noise, including zero, in sensor simulations.
+- Convert simulated gyroscope biases to radians once, keeping degree and radian outputs consistent #144
+- Respect explicitly requested magnetometer noise, including zero, in sensor simulations #143
 
 ## [0.4.0] - 2025-10-13
 ### Added
