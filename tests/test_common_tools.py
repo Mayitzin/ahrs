@@ -60,6 +60,18 @@ class TestFrames(unittest.TestCase):
 
     def test_ecef2geodetic(self):
         np.testing.assert_array_almost_equal(ahrs.common.frames.ecef2geodetic(*self.ecef_coords), self.lla_coords, decimal=self.ecef_decimal_tol)
+        np.testing.assert_array_almost_equal(
+            ahrs.common.frames.ecef2geodetic(ahrs.EARTH_EQUATOR_RADIUS, 0.0, 0.0),
+            [0.0, 0.0, 0.0],
+            decimal=4)
+        np.testing.assert_array_almost_equal(
+            ahrs.common.frames.ecef2geodetic(0.0, 0.0, ahrs.EARTH_POLAR_RADIUS),
+            [90.0, 0.0, 0.0],
+            decimal=4)
+        np.testing.assert_array_almost_equal(
+            ahrs.common.frames.ecef2geodetic(0.0, 0.0, -ahrs.EARTH_POLAR_RADIUS - 500.0),
+            [-90.0, 0.0, 500.0],
+            decimal=4)
 
     def test_ecef2lla(self):
         np.testing.assert_array_almost_equal(ahrs.common.frames.ecef2lla(*self.ecef_coords), self.lla_coords, decimal=self.ecef_decimal_tol)
