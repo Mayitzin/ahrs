@@ -284,14 +284,16 @@ def ecef2geodetic(x: float, y: float, z: float, a: float = EARTH_EQUATOR_RADIUS,
     lon = np.arctan2(y, x)
     # Iteratively compute latitude
     delta = 1e-8
-    lat_old = 0
     lat = np.arctan2(z, (1-e2)*p)
+    lat_old = lat + 1.0
     while abs(lat_old - lat) > delta:
         sin_lat = np.sin(lat)
         N = a / np.sqrt(1 - e2 * sin_lat**2)    # Radius of curvature in the vertical prime
         lat_old = lat
         lat = np.arctan2(z + e2 * N * sin_lat, p)
-    h = p / np.cos(lat) - N
+    sin_lat = np.sin(lat)
+    N = a / np.sqrt(1 - e2 * sin_lat**2)
+    h = p * np.cos(lat) + z * sin_lat - N * (1.0 - e2 * sin_lat**2)
     # Convert to degrees
     lat *= RAD2DEG
     lon *= RAD2DEG
