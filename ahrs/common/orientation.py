@@ -907,6 +907,10 @@ def slerp(q0: np.ndarray, q1: np.ndarray, t_array: np.ndarray, threshold: float 
         New quaternion representing the interpolated rotation.
 
     """
+    # Work on float copies, so that the given arrays are not modified
+    q0 = np.array(q0, dtype=float)
+    q1 = np.array(q1, dtype=float)
+    t_array = np.array(t_array, dtype=float)
     qdot = q0@q1
     # Ensure SLERP takes the shortest path
     if qdot < 0.0:

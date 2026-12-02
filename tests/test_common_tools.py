@@ -114,5 +114,27 @@ class TestMathFuncs(unittest.TestCase):
         self.assertEqual(skew.shape, (3, 3))
         np.testing.assert_allclose(skew, [[0., -3., 2.], [3., 0., -1.], [-2., 1., 0.]])
 
+class TestOrientation(unittest.TestCase):
+    def test_slerp_does_not_modify_inputs(self):
+        # Negative dot product, so the second quaternion is flipped internally
+        q0 = np.array([1.0, 0.0, 0.0, 0.0])
+        q1 = np.array([-0.5, 0.5, 0.5, 0.5])
+        t = np.array([0.0, 0.5, 1.0])
+        q0_copy, q1_copy, t_copy = q0.copy(), q1.copy(), t.copy()
+        interpolated = ahrs.common.orientation.slerp(q0, q1, t)
+        np.testing.assert_array_equal(q0, q0_copy)
+        np.testing.assert_array_equal(q1, q1_copy)
+        np.testing.assert_array_equal(t, t_copy)
+        expected = ahrs.common.quaternion.slerp(q0, q1, t)
+        np.testing.assert_allclose(interpolated, expected, atol=1e-12)
+        np.testing.assert_allclose(interpolated[-1], -q1_copy, atol=1e-12)
+
+    def test_slerp_accepts_lists_and_integers(self):
+        interpolated = ahrs.common.orientation.slerp([1, 0, 0, 0], [0, 0, 0, 1], [0, 0.5, 1])
+        expected = np.array([[1.0, 0.0, 0.0, 0.0], [SQ22, 0.0, 0.0, SQ22], [0.0, 0.0, 0.0, 1.0]])
+        np.testing.assert_allclose(interpolated, expected, atol=1e-12)
+        interpolated = ahrs.common.orientation.slerp(np.array([1, 0, 0, 0]), np.array([0, 0, 0, -1]), [0.5])
+        np.testing.assert_allclose(interpolated, [[SQ22, 0.0, 0.0, -SQ22]], atol=1e-12)
+
 if __name__ == "__main__":
     unittest.main()
