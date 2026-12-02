@@ -40,9 +40,9 @@ def _assert_numerical_positive_variable(item, item_name: str = 'input'):
 def _assert_numerical_iterable(item, item_name: str = 'iterable'):
     """Assert it is a list, tuple, or numpy array, and that it has numerical values"""
     _assert_valid_array_type(item, item_name)
-    item_copy = np.array(item)
-    if not(item_copy.dtype == np.dtype(int) or item_copy.dtype == np.dtype(float)):
-        raise TypeError(f"{item_name} must have numerical values. Got {item_copy.dtype.name}")
+    item_arr = np.asarray(item)
+    if not(item_arr.dtype == np.dtype(int) or item_arr.dtype == np.dtype(float)):
+        raise TypeError(f"{item_name} must have numerical values. Got {item_arr.dtype.name}")
 
 def _assert_same_shapes(item1, item2, item_names: list = None):
     for item in [item1, item2]:

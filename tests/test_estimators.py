@@ -892,6 +892,27 @@ class TestEKF(unittest.TestCase):
         self.assertRaises(ValueError, ahrs.filters.EKF, gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers, noises=[1.0, 2.0, 3.0, 4.0])
         self.assertRaises(ValueError, ahrs.filters.EKF, gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers, noises=np.eye(5, 4))
 
+    def test_compute_all_avoids_unnecessary_array_copies(self):
+        gyr_orig = self.gyroscopes.copy()
+        acc_orig = self.accelerometers.copy()
+        mag_orig = self.magnetometers.copy()
+        ekf_imu = ahrs.filters.EKF(gyr=self.gyroscopes, acc=self.accelerometers)
+        self.assertIs(ekf_imu.gyr, self.gyroscopes)
+        self.assertIs(ekf_imu.acc, self.accelerometers)
+        ekf = ahrs.filters.EKF(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers)
+        self.assertIs(ekf.gyr, self.gyroscopes)
+        self.assertIs(ekf.acc, self.accelerometers)
+        self.assertIs(ekf.mag, self.magnetometers)
+        np.testing.assert_array_equal(self.gyroscopes, gyr_orig)
+        np.testing.assert_array_equal(self.accelerometers, acc_orig)
+        np.testing.assert_array_equal(self.magnetometers, mag_orig)
+        ekf_from_lists = ahrs.filters.EKF(
+            gyr=self.gyroscopes.tolist(),
+            acc=self.accelerometers.tolist(),
+            mag=self.magnetometers.tolist(),
+        )
+        np.testing.assert_allclose(ekf_from_lists.Q, ekf.Q)
+
 class TestUKF(unittest.TestCase):
     def setUp(self) -> None:
         # Synthetic sensor data
