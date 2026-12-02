@@ -15,11 +15,11 @@ Then, we get the angles to the main axes with `arctan2
 
 .. math::
     \\begin{array}{ll}
-    \\theta &= \\mathrm{arctan2}(a_y, a_z) \\\\
-    \\phi &= \\mathrm{arctan2}\\big(-a_x, \\sqrt{a_y^2+a_z^2}\\big)
+    \\phi &= \\mathrm{arctan2}(a_y, a_z) \\\\
+    \\theta &= \\mathrm{arctan2}\\big(-a_x, \\sqrt{a_y^2+a_z^2}\\big)
     \\end{array}
 
-where :math:`\\theta` is the **roll** angle, :math:`\\phi` is the **pitch**
+where :math:`\\phi` is the **roll** angle, :math:`\\theta` is the **pitch**
 angle, and :math:`\\mathbf{a}=\\begin{bmatrix}a_x & a_y & a_z\\end{bmatrix}^T`
 is the normalized vector of measured accelerations, which means
 :math:`\\|\\mathbf{a}\\|=1`.
