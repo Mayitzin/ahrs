@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Fixed
 - Respect explicitly requested magnetometer noise, including zero, in sensor simulations.
+- `ahrs.common.orientation.slerp` no longer flips the sign of the given second quaternion in-place, and accepts lists and integer arrays.
 
 ## [0.4.0] - 2025-10-13
 ### Added
