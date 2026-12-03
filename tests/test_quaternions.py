@@ -350,6 +350,13 @@ class TestQuaternionArray(unittest.TestCase):
         np.testing.assert_equal(R[2], np.diag([-1., 1., -1.]))
         np.testing.assert_equal(R[3], np.diag([-1., -1., 1.]))
 
+    def test_from_DCM_hughes(self):
+        Q = ahrs.QuaternionArray([[1., 0., 0., 0.], [0.9, 0.3, -0.2, 0.1], [0.5, -0.5, 0.5, 0.5], [0., 1., 0., 0.]])
+        R = Q.to_DCM()
+        Q_hughes = Q.from_DCM(R, method='hughes', inplace=False)
+        np.testing.assert_almost_equal(Q_hughes, Q.to_array())
+        np.testing.assert_almost_equal(Q_hughes, [ahrs.common.orientation.hughes(r) for r in R])
+
     def test_slerp_nan(self):
         Q = ahrs.QuaternionArray([[1., 0., 0., 0.], [1., 0., 0., 0.], [0., 0., 0., 1.]])
         Q[1] = np.nan
