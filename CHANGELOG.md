@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **Versatile Quaternion-based Filter** (VQF) attitude estimator, with gyroscope bias estimation, rest detection and magnetic disturbance rejection. Including documentation and unit tests.
+
 ### Fixed
 - Respect explicitly requested magnetometer noise, including zero, in sensor simulations.
 

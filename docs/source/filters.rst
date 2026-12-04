@@ -74,6 +74,7 @@ SAAM           NO         YES            YES
 Tilt           NO         YES            Optional
 TRIAD          NO         YES            YES
 UKF            YES        YES            Optional
+VQF            YES        YES            Optional
 =============  =========  =============  ============
 
 .. toctree::
@@ -98,3 +99,4 @@ UKF            YES        YES            Optional
    filters/tilt
    filters/triad
    filters/ukf
+   filters/vqf

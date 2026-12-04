@@ -1394,5 +1394,160 @@ class TestEcompass(unittest.TestCase):
         self.assertRaises(ValueError, ahrs.common.orientation.ecompass, a=self.accelerometers, m=[2.0, 3.0, 4.0])
         self.assertRaises(ValueError, ahrs.common.orientation.ecompass, a=self.accelerometers, m=[2.0, 3.0])
 
+class TestVQF(unittest.TestCase):
+    def setUp(self) -> None:
+        # Synthetic sensor data
+        self.gyroscopes = np.copy(SENSOR_DATA.gyroscopes)
+        self.accelerometers = np.copy(SENSOR_DATA.accelerometers)
+        self.magnetometers = np.copy(SENSOR_DATA.magnetometers_enu)
+        # Deterministic signals to compare against the reference implementation
+        t = np.arange(0.0, 20.0, 0.01)
+        self.ref_gyr = np.c_[0.3*np.sin(0.5*t), 0.2*np.cos(0.3*t), 0.4*np.sin(0.2*t)] + 0.01
+        self.ref_acc = np.c_[2.0*np.sin(0.4*t), 2.0*np.cos(0.6*t), 9.81 + 0.5*np.sin(t)]
+        self.ref_mag = np.c_[20.0*np.cos(0.25*t), 20.0*np.sin(0.25*t), -40.0 + 2.0*np.sin(0.1*t)]
+
+    @staticmethod
+    def _heading(q: np.ndarray) -> np.ndarray:
+        return np.degrees(np.arctan2(2.0*(q[..., 0]*q[..., 3] + q[..., 1]*q[..., 2]), 1.0 - 2.0*(q[..., 2]**2 + q[..., 3]**2)))
+
+    def test_imu(self):
+        orientation = ahrs.QuaternionArray(ahrs.filters.VQF(gyr=self.gyroscopes, acc=self.accelerometers).Q)
+        self.assertLess(np.nanmean(ahrs.utils.metrics.qad(REFERENCE_QUATERNIONS, orientation)), THRESHOLD)
+
+    def test_marg(self):
+        orientation = ahrs.QuaternionArray(ahrs.filters.VQF(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers).Q)
+        self.assertLess(np.nanmean(ahrs.utils.metrics.qad(REFERENCE_QUATERNIONS, orientation)), THRESHOLD)
+
+    def test_reference_values(self):
+        # Values computed with the reference implementation (vqf 2.1.2) of the authors
+        quat_6d = ahrs.filters.VQF(gyr=self.ref_gyr, acc=self.ref_acc).Q
+        np.testing.assert_allclose(quat_6d[[499, 999, 1999]], [
+            [0.777438498168403, 0.360440577953259, 0.067230088623729, 0.511030416427461],
+            [-0.094306955704683, 0.011253114553649, -0.413165549301219, 0.905689678857598],
+            [-0.641575025436707, -0.159142612675565, -0.086633305660653, 0.74535212209867]], atol=1e-10)
+        quat_9d = ahrs.filters.VQF(gyr=self.ref_gyr, acc=self.ref_acc, mag=self.ref_mag).Q
+        np.testing.assert_allclose(quat_9d[[499, 999, 1999]], [
+            [0.734107997489502, 0.353914241912234, 0.095822776119886, 0.57153141030946],
+            [0.003245026420807, -0.033066250344975, -0.411993964524554, 0.910580620311564],
+            [-0.558227628874332, -0.167491183152967, -0.069126003681079, 0.80966055451803]], atol=1e-10)
+
+    def test_reference_implementation(self):
+        try:
+            from vqf import VQF as ReferenceVQF
+        except ImportError:
+            self.skipTest("Reference implementation 'vqf' is not installed")
+        options = [
+            ({}, {}),
+            ({'motion_bias_est': False}, {'motionBiasEstEnabled': False}),
+            ({'rest_bias_est': False}, {'restBiasEstEnabled': False}),
+            ({'mag_dist_rejection': False}, {'magDistRejectionEnabled': False}),
+            ({'tau_acc': 1.0, 'tau_mag': 3.0, 'rest_th_gyr': 3.0}, {'tauAcc': 1.0, 'tauMag': 3.0, 'restThGyr': 3.0}),
+        ]
+        for data in [(self.gyroscopes, self.accelerometers, self.magnetometers), (self.ref_gyr, self.ref_acc, self.ref_mag)]:
+            gyr, acc, mag = [np.ascontiguousarray(x) for x in data]
+            for frequency in [100.0, 400.0]:
+                for params, ref_params in options:
+                    with self.subTest(frequency=frequency, params=params):
+                        reference = ReferenceVQF(1.0/frequency, **ref_params).updateBatch(gyr, acc, mag)
+                        orientation = ahrs.filters.VQF(gyr=gyr, acc=acc, mag=mag, frequency=frequency, **params)
+                        np.testing.assert_allclose(orientation.Q, reference['quat9D'], atol=1e-10)
+                        np.testing.assert_allclose(orientation.gyro_bias, reference['bias'], atol=1e-10)
+                        orientation = ahrs.filters.VQF(gyr=gyr, acc=acc, frequency=frequency, **params)
+                        np.testing.assert_allclose(orientation.Q, reference['quat6D'], atol=1e-10)
+
+    def test_update_matches_batch(self):
+        batch = ahrs.filters.VQF(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers)
+        orientation = ahrs.filters.VQF()
+        Q = np.zeros_like(batch.Q)
+        for t in range(len(Q)):
+            Q[t] = orientation.update(gyr=self.gyroscopes[t], acc=self.accelerometers[t], mag=self.magnetometers[t])
+        np.testing.assert_array_equal(Q, batch.Q)
+        np.testing.assert_array_equal(orientation.b, batch.gyro_bias[-1])
+        # Reset starts over from the identity
+        orientation.reset()
+        np.testing.assert_array_equal(orientation.update(gyr=self.gyroscopes[0], acc=self.accelerometers[0], mag=self.magnetometers[0]), batch.Q[0])
+
+    def test_gyro_bias_at_rest(self):
+        rng = np.random.default_rng(42)
+        bias = np.radians([0.5, -0.3, 0.2])
+        gyroscopes = bias + rng.normal(0.0, np.radians(0.1), (2000, 3))
+        accelerometers = np.array([0.0, 0.0, 9.81]) + rng.normal(0.0, 0.02, (2000, 3))
+        orientation = ahrs.filters.VQF(gyr=gyroscopes, acc=accelerometers)
+        self.assertTrue(orientation.rest_detected)
+        np.testing.assert_allclose(orientation.gyro_bias[-1], bias, atol=np.radians(0.01))
+        # Without bias estimation the bias stays at zero
+        orientation = ahrs.filters.VQF(gyr=gyroscopes, acc=accelerometers, motion_bias_est=False, rest_bias_est=False)
+        self.assertFalse(orientation.rest_detected)
+        np.testing.assert_array_equal(orientation.gyro_bias, 0.0)
+
+    def test_magnetic_disturbance_rejection(self):
+        # Turn 300 degrees about the vertical axis in 10 s, then stay still for 20 s.
+        frequency = 100.0
+        t = np.arange(0.0, 30.0, 1/frequency)
+        rate = np.radians(30.0)
+        heading = np.where(t < 10.0, rate*t, rate*10.0)
+        gyroscopes = np.c_[np.zeros_like(t), np.zeros_like(t), np.where(t < 10.0, rate, 0.0)]
+        accelerometers = np.tile([0.0, 0.0, 9.81], (len(t), 1))
+        def to_sensor_frame(m, psi):
+            return np.c_[np.cos(psi)*m[0] + np.sin(psi)*m[1], -np.sin(psi)*m[0] + np.cos(psi)*m[1], np.full_like(psi, m[2])]
+        magnetometers = to_sensor_frame([0.0, 20.0, -40.0], heading)
+        # A magnetic disturbance between 20 s and 25 s
+        disturbed = (t >= 20.0) & (t < 25.0)
+        magnetometers[disturbed] = to_sensor_frame([30.0, 10.0, -40.0], heading[disturbed])
+        before, after = int(19.99*frequency), int(24.99*frequency)
+        orientation = ahrs.filters.VQF(gyr=gyroscopes, acc=accelerometers, mag=magnetometers, frequency=frequency)
+        headings = self._heading(orientation.Q)
+        self.assertLess(abs(headings[before] - -60.0), 1.0)
+        self.assertLess(abs(headings[after] - headings[before]), 1.0)
+        orientation = ahrs.filters.VQF(gyr=gyroscopes, acc=accelerometers, mag=magnetometers, frequency=frequency, mag_dist_rejection=False)
+        headings = self._heading(orientation.Q)
+        self.assertGreater(abs(headings[after] - headings[before]), 10.0)
+
+    def test_wrong_input_vectors(self):
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=1.0, acc=self.accelerometers)
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr="self.gyroscopes", acc=self.accelerometers)
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=True, acc=self.accelerometers)
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=1.0)
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, mag=2.0)
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, mag="self.magnetometers")
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes[:10], acc=self.accelerometers)
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers[:10])
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes[:, :2], acc=self.accelerometers[:, :2])
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes[0], acc=self.accelerometers[0])
+
+    def test_wrong_input_in_update(self):
+        orientation = ahrs.filters.VQF()
+        self.assertRaises(TypeError, orientation.update, gyr=None, acc=self.accelerometers[0])
+        self.assertRaises(TypeError, orientation.update, gyr=self.gyroscopes[0], acc=None)
+        self.assertRaises(TypeError, orientation.update, gyr=self.gyroscopes[0], acc=['1.0', 2.0, 3.0])
+        self.assertRaises(ValueError, orientation.update, gyr=self.gyroscopes[0], acc=[1.0, 2.0])
+        self.assertRaises(ValueError, orientation.update, gyr=self.gyroscopes[0], acc=self.accelerometers[0], mag=[1.0, 2.0, 3.0, 4.0])
+        self.assertRaises(ValueError, orientation.update, gyr=self.gyroscopes, acc=self.accelerometers)
+
+    def test_wrong_input_frequency(self):
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, frequency="100.0")
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, frequency=[100.0])
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, frequency=True)
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, frequency=0.0)
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, frequency=-100.0)
+
+    def test_wrong_input_Dt(self):
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, Dt="0.01")
+        self.assertRaises(TypeError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, Dt=True)
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, Dt=0.0)
+        self.assertRaises(ValueError, ahrs.filters.VQF, gyr=self.gyroscopes, acc=self.accelerometers, Dt=-0.01)
+
+    def test_wrong_input_parameters(self):
+        self.assertRaises(TypeError, ahrs.filters.VQF, tau_acc="3.0")
+        self.assertRaises(ValueError, ahrs.filters.VQF, tau_acc=0.0)
+        self.assertRaises(TypeError, ahrs.filters.VQF, tau_mag=[9.0])
+        self.assertRaises(TypeError, ahrs.filters.VQF, rest_th_gyr="2.0")
+        self.assertRaises(TypeError, ahrs.filters.VQF, bias_clip=True)
+        self.assertRaises(ValueError, ahrs.filters.VQF, rest_filter_tau=-0.5)
+        self.assertRaises(TypeError, ahrs.filters.VQF, motion_bias_est=1)
+        self.assertRaises(TypeError, ahrs.filters.VQF, rest_bias_est="True")
+        self.assertRaises(TypeError, ahrs.filters.VQF, mag_dist_rejection=None)
+        self.assertRaises(TypeError, ahrs.filters.VQF, tauAcc=3.0)
+
 if __name__ == '__main__':
     unittest.main()
