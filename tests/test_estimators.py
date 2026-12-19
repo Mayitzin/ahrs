@@ -15,6 +15,13 @@ class TestTRIAD(unittest.TestCase):
         self.accelerometers = np.copy(SENSOR_DATA.accelerometers)
         self.magnetometers = np.copy(SENSOR_DATA.magnetometers)
 
+    def test_half_turn_quaternion(self):
+        # The reference z axis is unchanged and x is reversed.
+        x, _, z = np.eye(3)
+        triad = ahrs.filters.TRIAD(v1=z, v2=x)
+        q = triad.estimate(z, -x, representation='quaternion')
+        np.testing.assert_allclose(np.abs(q), [0., 0., 0., 1.], atol=1e-14)
+
     def test_multiple_values(self):
         triad = ahrs.filters.TRIAD(self.accelerometers, self.magnetometers, v1=SENSOR_DATA.reference_gravitational_vector, v2=SENSOR_DATA.reference_magnetic_vector)
         triad_rotations = np.transpose(triad.A, (0, 2, 1))

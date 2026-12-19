@@ -117,5 +117,58 @@ class TestDCM(unittest.TestCase):
     def test_dcm_to_q_shepperd(self):
         self.assertLessEqual(ahrs.utils.metrics.qad(self.q, self.R1.to_quaternion(method='shepperd')), THRESHOLD)
 
+
+class TestChiaverini(unittest.TestCase):
+    def test_half_turn(self):
+        # A sign of +1 for every zero skew difference would give the wrong axis.
+        R = np.array([[0., -1., 0.], [-1., 0., 0.], [0., 0., -1.]])
+        q = ahrs.DCM(R).to_quaternion(method='chiaverini')
+        expected = [0., SQRT2_2, -SQRT2_2, 0.]
+        self.assertAlmostEqual(abs(q @ expected), 1.0)
+        np.testing.assert_allclose(ahrs.Quaternion(q).to_DCM(), R, atol=1e-14)
+
+    def test_mixed_batch(self):
+        R = np.array([np.eye(3), np.diag([1., -1., -1.]), [[0., 1., 0.], [1., 0., 0.], [0., 0., -1.]]])
+        with np.errstate(invalid='raise', divide='raise'):
+            Q = ahrs.common.orientation.chiaverini(R)
+        np.testing.assert_allclose(np.linalg.norm(Q, axis=1), 1.0, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(ahrs.QuaternionArray(Q).to_DCM(), R, atol=1e-14)
+
+    def test_promoted_half_turn(self):
+        axis = np.array([1., 1., 5.])
+        R = (2*np.outer(axis, axis)/(axis @ axis) - np.eye(3)).astype(np.float32)
+        mixed = np.stack([np.eye(3), R])
+        expected = np.r_[0., axis/np.linalg.norm(axis)]
+        for q in (ahrs.common.orientation.chiaverini(mixed[1]), ahrs.common.orientation.chiaverini(mixed)[1]):
+            if q @ expected < 0.0:
+                q = -q
+            np.testing.assert_allclose(q, expected, rtol=0.0, atol=1e-7)
+
+    def test_inclusive_trace_limit(self):
+        # Rounding this yaw to float32 puts the trace exactly at the cutoff.
+        angle = np.pi - 0.001375
+        c, s = np.cos(angle), np.sin(angle)
+        R = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]], dtype=np.float32)
+        self.assertEqual(R.trace(), -1.0 + 16.0*np.finfo(np.float32).eps)
+        expected = [np.cos(angle/2), 0., 0., np.sin(angle/2)]
+        chiaverini = ahrs.common.orientation.chiaverini
+        for matrix in (R, R.astype(float)):
+            for q in (chiaverini(matrix), chiaverini(matrix[None])[0]):
+                np.testing.assert_allclose(q, expected, rtol=0.0, atol=1e-7)
+
+    def test_near_half_turn(self):
+        # The trace can round to -1 on either side of pi. Keep the scalar nonnegative.
+        for dtype in (np.float32, np.float64):
+            delta = 0.25*np.sqrt(np.finfo(dtype).eps)
+            for angle in [np.pi - float(delta), np.pi + float(delta)]:
+                c, s = np.cos(angle), np.sin(angle)
+                R = np.array([[c, -s, 0.], [s, c, 0.], [0., 0., 1.]], dtype=dtype)
+                expected = np.array([np.cos(angle/2), 0., 0., np.sin(angle/2)])
+                if expected[0] < 0.0:
+                    expected *= -1.0
+                for q in (ahrs.common.orientation.chiaverini(R), ahrs.common.orientation.chiaverini(R[None])[0]):
+                    self.assertGreaterEqual(q[0], 0.0)
+                    np.testing.assert_allclose(q, expected, rtol=0.0, atol=2*np.finfo(dtype).eps)
+
 if __name__ == "__main__":
     unittest.main()
