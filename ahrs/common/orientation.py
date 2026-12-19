@@ -979,6 +979,12 @@ def chiaverini(dcm: np.ndarray) -> np.ndarray:
         \\end{array}
         \\right.
 
+    At a half turn the skew differences vanish and cannot determine the
+    relative signs of the axis components. When :math:`1+\\mathrm{tr}(R)`
+    is at most 16 times single-precision epsilon, use :func:`shepperd`
+    (including for promoted single-precision inputs) and retain the
+    nonnegative scalar convention.
+
     Parameters
     ----------
     dcm : numpy.ndarray
@@ -994,21 +1000,43 @@ def chiaverini(dcm: np.ndarray) -> np.ndarray:
         raise ValueError('dcm must be a 2- or 3-dimensional array.')
     if dcm.shape[-2:] != (3, 3):
         raise ValueError(f"dcm must be an array of shape 3-by-3 or N-by-3-by-3. Got {dcm.shape}")
+    # 1 + trace(R) = 4*q_w**2. Compare before taking the square root
+    # to keep the cutoff inclusive even for promoted float32 rotations.
+    trace_limit = -1.0 + 16.0*np.finfo(np.float32).eps
+
     if dcm.ndim < 3:
+        trace = np.clip(dcm.trace(), -1.0, 3.0)
+        if trace <= trace_limit:
+            q = shepperd(dcm.astype(float, copy=False))
+            return -q if q[0] < 0.0 else q
         q = np.zeros(4)
-        q[0] = 0.5*np.sqrt(np.clip(dcm.trace(), -1.0, 3.0) + 1.0)
+        q[0] = 0.5*np.sqrt(trace + 1.0)
         q[1] = 0.5*np.sign(dcm[2, 1]-dcm[1, 2])*np.sqrt(np.clip(dcm[0, 0]-dcm[1, 1]-dcm[2, 2], -1.0, 3.0)+1.0)
         q[2] = 0.5*np.sign(dcm[0, 2]-dcm[2, 0])*np.sqrt(np.clip(dcm[1, 1]-dcm[2, 2]-dcm[0, 0], -1.0, 3.0)+1.0)
         q[3] = 0.5*np.sign(dcm[1, 0]-dcm[0, 1])*np.sqrt(np.clip(dcm[2, 2]-dcm[0, 0]-dcm[1, 1], -1.0, 3.0)+1.0)
-        if not any(q):
-            q[0] = 1.0
         q /= np.linalg.norm(q)
         return q
     Q = np.zeros((dcm.shape[0], 4))
-    Q[:, 0] = 0.5*np.sqrt(np.clip(dcm.trace(axis1=1, axis2=2), -1.0, 3.0) + 1.0)
+    trace = np.clip(dcm.trace(axis1=1, axis2=2), -1.0, 3.0)
+    Q[:, 0] = 0.5*np.sqrt(trace + 1.0)
     Q[:, 1] = 0.5*np.sign(dcm[:, 2, 1] - dcm[:, 1, 2])*np.sqrt(np.clip(dcm[:, 0, 0]-dcm[:, 1, 1]-dcm[:, 2, 2], -1.0, 3.0) + 1.0)
     Q[:, 2] = 0.5*np.sign(dcm[:, 0, 2] - dcm[:, 2, 0])*np.sqrt(np.clip(dcm[:, 1, 1]-dcm[:, 2, 2]-dcm[:, 0, 0], -1.0, 3.0) + 1.0)
     Q[:, 3] = 0.5*np.sign(dcm[:, 1, 0] - dcm[:, 0, 1])*np.sqrt(np.clip(dcm[:, 2, 2]-dcm[:, 0, 0]-dcm[:, 1, 1], -1.0, 3.0) + 1.0)
+    near = trace <= trace_limit
+    if near.any():
+        # Batched Shepperd step. For the largest vector component q_i,
+        # form 4*q_i*q using the symmetric part and one skew difference.
+        # The common scale cancels in the normalization below.
+        R = dcm[near].astype(float, copy=False)
+        i = R.diagonal(axis1=1, axis2=2).argmax(axis=1)
+        j, k = (i + 1) % 3, (i + 2) % 3
+        rows = np.arange(len(R))
+        q = np.empty((len(R), 4))
+        q[:, 0] = R[rows, k, j] - R[rows, j, k]
+        q[:, 1:] = R[rows, i, :] + R[rows, :, i]
+        q[rows, i+1] += 1.0 - R.trace(axis1=1, axis2=2)
+        q[q[:, 0] < 0.0] *= -1.0
+        Q[near] = q
     Q /= np.linalg.norm(Q, axis=1)[:, None]
     return Q
 
