@@ -642,14 +642,9 @@ class DCM(np.ndarray):
                [-0.29531805, -0.5473806 ,  0.        ]])
 
         """
-        trace_R = self.A.trace()
-        if np.isclose(trace_R, 3.0):
-            return np.zeros((3, 3))
-        theta = np.arccos((self.A.trace()-1)/2)
-        nom = theta * (self.A.T - self.A)
-        denom = 2*np.sin(theta)
-        logR = nom / denom
-        return logR
+        axis, angle = self.to_axisangle()
+        # Preserve the R.T - R sign convention of this property.
+        return -angle * skew(axis)
 
     @property
     def adjugate(self) -> np.ndarray:
@@ -731,7 +726,10 @@ class DCM(np.ndarray):
             \\mathbf{k} = \\frac{1}{2\\sin\\theta}
             \\begin{bmatrix}r_{32} - r_{23} \\\\ r_{13} - r_{31} \\\\ r_{21} - r_{12}\\end{bmatrix}
 
-        for the **rotation vector**.
+        for the **rotation axis** away from zero and half turns.
+        The implementation uses quaternion half angles for stability.
+        At zero it returns a zero axis. At a half turn either axis sign
+        describes the same rotation.
 
         .. note::
             The axis-angle representation is not unique since a rotation of
@@ -756,12 +754,15 @@ class DCM(np.ndarray):
         (array([ 0.81187135, -0.43801381,  0.38601658]), 0.6742208510527136)
 
         """
-        angle = np.arccos((self.A.trace()-1)/2)
-        axis = np.zeros(3)
-        if angle!=0:
-            S = np.array([self.A[2, 1]-self.A[1, 2], self.A[0, 2]-self.A[2, 0], self.A[1, 0]-self.A[0, 1]])
-            axis = S/(2*np.sin(angle))
-        return axis, angle
+        # Shepperd uses the largest quaternion component, so the axis
+        # survives even when the skew part vanishes at a half turn.
+        q = shepperd(self.A)
+        if q[0] < 0.0:
+            q = -q  # Choose the representative with angle in [0, pi].
+        sin_half = np.hypot.reduce(q[1:])
+        if sin_half == 0.0:
+            return np.zeros(3), 0.0
+        return q[1:]/sin_half, 2.0*np.arctan2(sin_half, q[0])
 
     def to_axang(self) -> Tuple[np.ndarray, float]:
         """

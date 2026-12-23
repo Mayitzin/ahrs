@@ -46,6 +46,36 @@ class TestDCM(unittest.TestCase):
         np.testing.assert_almost_equal(ahrs.DCM(euler=(1, [45*ahrs.DEG2RAD])), rmy45)
         np.testing.assert_almost_equal(ahrs.DCM(euler=(2, [45*ahrs.DEG2RAD])), rmz45)
 
+    def test_small_rotation_log(self):
+        axis, angle = self.R0.to_axisangle()
+        np.testing.assert_array_equal(axis, np.zeros(3))
+        self.assertEqual(angle, 0.0)
+        np.testing.assert_array_equal(self.R0.log, np.zeros((3, 3)))
+        for theta in (1e-3, 1e-10, -1e-10):
+            R = ahrs.DCM(axang=([0., 0., 1.], theta))
+            expected = np.array([[0., theta, 0.], [-theta, 0., 0.], [0., 0., 0.]])
+            np.testing.assert_allclose(R.log, expected, rtol=1e-12, atol=0.0)
+            np.testing.assert_allclose(R.to_axang()[1], abs(theta), rtol=1e-12)
+
+    def test_exact_half_turn(self):
+        # An exactly symmetric half turn has no antisymmetric component.
+        R = ahrs.DCM(np.array([[0., -1., 0.], [-1., 0., 0.], [0., 0., -1.]]))
+        axis, angle = R.to_axisangle()
+        self.assertAlmostEqual(angle, np.pi)
+        self.assertAlmostEqual(np.linalg.norm(axis), 1.0)
+        np.testing.assert_allclose(R.from_axisangle(axis, angle), R.A, atol=1e-14)
+        self.assertAlmostEqual(ahrs.utils.angular_distance(R, np.eye(3)), np.sqrt(2)*np.pi)
+
+    def test_axis_orientation_across_half_turn(self):
+        axis = np.array([-3., 1., -2.])/np.sqrt(14)
+        for theta in (0.75*np.pi, np.pi-1e-9, np.pi+1e-9):
+            R = ahrs.DCM(axang=(axis, theta))
+            direction, angle = R.to_axisangle()
+            self.assertTrue(0.0 <= angle <= np.pi)
+            np.testing.assert_allclose(direction, axis if theta < np.pi else -axis, atol=1e-14)
+            np.testing.assert_allclose(R.from_axisangle(direction, angle), R.A, atol=1e-14)
+            np.testing.assert_allclose(R.log, -ahrs.DCM(R.A.T.copy()).log, atol=1e-14)
+
     def test_identity_rotation_matrix(self):
         np.testing.assert_equal(self.R0, np.identity(3))
         np.testing.assert_equal(ahrs.DCM(), np.identity(3))
