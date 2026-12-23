@@ -56,7 +56,7 @@ class TestQuaternion(unittest.TestCase):
         np.testing.assert_almost_equal(qi[1:], -self.q4.v, decimal=self.decimal_precision)
         # Not versor
         qn = ahrs.Quaternion([1.0, 2.0, 3.0, 4.0], versor=False)
-        expected_inverse = np.array([1.0, -2.0, -3.0, -4.0])/np.linalg.norm([1.0, 2.0, 3.0, 4.0])
+        expected_inverse = np.array([1.0, -2.0, -3.0, -4.0])/30.0
         np.testing.assert_almost_equal(qn.inverse, expected_inverse, decimal=self.decimal_precision)
 
     def test_inv(self):
@@ -68,8 +68,22 @@ class TestQuaternion(unittest.TestCase):
         np.testing.assert_almost_equal(qi[1:], -self.q4.v, decimal=self.decimal_precision)
         # Not versor
         qn = ahrs.Quaternion([1.0, 2.0, 3.0, 4.0], versor=False)
-        expected_inverse = np.array([1.0, -2.0, -3.0, -4.0])/np.linalg.norm([1.0, 2.0, 3.0, 4.0])
+        expected_inverse = np.array([1.0, -2.0, -3.0, -4.0])/30.0
         np.testing.assert_almost_equal(qn.inv, expected_inverse, decimal=self.decimal_precision)
+
+    def test_product_with_inverse(self):
+        qn = ahrs.Quaternion([1.0, 2.0, 3.0, 4.0], versor=False)
+        np.testing.assert_almost_equal(qn*qn.inverse, [1.0, 0.0, 0.0, 0.0], decimal=self.decimal_precision)
+
+    def test_power(self):
+        qn = ahrs.Quaternion([1.0, 2.0, 3.0, 4.0], versor=False)
+        for q in [self.q0, self.q3, self.q4, qn, ahrs.Quaternion([-1.0, 0.0, 0.0, 0.0])]:
+            np.testing.assert_allclose(q**0, [1.0, 0.0, 0.0, 0.0], atol=1e-12)
+            np.testing.assert_allclose(q**1, q, atol=1e-12)
+            np.testing.assert_allclose(q**2, q*q, atol=1e-12)
+            np.testing.assert_allclose(q**-1, q.inverse, atol=1e-12)
+            root = ahrs.Quaternion(q**0.5, versor=False)
+            np.testing.assert_allclose(root*root, q, atol=1e-12)
 
     def test_is_pure(self):
         self.assertFalse(self.q0.is_pure())

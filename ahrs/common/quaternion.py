@@ -893,7 +893,7 @@ class Quaternion(np.ndarray):
         """
         if self.is_versor():
             return self.conjugate
-        return self.conjugate / np.linalg.norm(self.A)
+        return self.conjugate / np.linalg.norm(self.A)**2
 
     @property
     def inv(self) -> np.ndarray:
@@ -1300,8 +1300,19 @@ class Quaternion(np.ndarray):
         -------
         q**a : numpy.ndarray
             Quaternion :math:`\\mathbf{q}` to the power of ``a``
+
+        Examples
+        --------
+        >>> q = Quaternion([1., -2., 3., -4.])
+        >>> q**2
+        array([-0.93333333, -0.13333333,  0.2       , -0.26666667])
+        >>> q@q
+        array([-0.93333333, -0.13333333,  0.2       , -0.26666667])
         """
-        return np.e**(a*self.logarithm)
+        norm_v = np.linalg.norm(self.v)
+        u = self.v/norm_v if norm_v > 0.0 else np.array([1.0, 0.0, 0.0])    # Any axis is valid if v = 0
+        theta = np.arctan2(norm_v, self.w)
+        return np.linalg.norm(self.A)**a * np.array([np.cos(a*theta), *(u*np.sin(a*theta))])
 
     def is_pure(self) -> bool:
         """
