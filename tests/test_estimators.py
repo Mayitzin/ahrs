@@ -509,6 +509,11 @@ class TestMadgwick(unittest.TestCase):
         madgwick_quaternions_marg = ahrs.QuaternionArray(ahrs.filters.Madgwick(gyr=self.gyroscopes, acc=self.accelerometers, mag=zeroed_magnetometers).Q)
         self.assertLess(np.nanmean(ahrs.utils.metrics.qad(madgwick_quaternions_imu, madgwick_quaternions_marg)), THRESHOLD)
 
+    def test_initial_quaternion(self):
+        q0 = np.array([0.5, -0.5, 0.5, 0.5])
+        orientation = ahrs.filters.Madgwick(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers, q0=q0)
+        np.testing.assert_allclose(orientation.Q[0], q0)
+
     def test_wrong_input_vectors(self):
         self.assertRaises(TypeError, ahrs.filters.Madgwick, gyr=1.0, acc=self.accelerometers)
         self.assertRaises(TypeError, ahrs.filters.Madgwick, gyr="self.gyroscopes", acc=self.accelerometers)
@@ -723,6 +728,11 @@ class TestFourati(unittest.TestCase):
         orientation.rotate_by(orientation[0]*np.array([1.0, -1.0, -1.0, -1.0]), inplace=True)
         self.assertLess(np.nanmean(ahrs.utils.metrics.qad(REFERENCE_QUATERNIONS, orientation)), THRESHOLD)
 
+    def test_initial_quaternion(self):
+        q0 = np.array([0.5, -0.5, 0.5, 0.5])
+        orientation = ahrs.filters.Fourati(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers, q0=q0)
+        np.testing.assert_allclose(orientation.Q[0], q0)
+
     def test_wrong_input_vectors(self):
         self.assertRaises(TypeError, ahrs.filters.Fourati, gyr=1.0, acc=self.accelerometers, mag=self.magnetometers)
         self.assertRaises(TypeError, ahrs.filters.Fourati, gyr="self.gyroscopes", acc=self.accelerometers, mag=self.magnetometers)
@@ -906,6 +916,11 @@ class TestUKF(unittest.TestCase):
     def test_gyr_acc_mag(self):
         orientation = ahrs.QuaternionArray(ahrs.filters.UKF(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers).Q)
         self.assertLess(np.nanmean(ahrs.utils.metrics.qad(REFERENCE_QUATERNIONS, orientation)), THRESHOLD)
+
+    def test_initial_quaternion(self):
+        q0 = np.array([0.5, -0.5, 0.5, 0.5])
+        orientation = ahrs.filters.UKF(gyr=self.gyroscopes, acc=self.accelerometers, mag=self.magnetometers, q0=q0)
+        np.testing.assert_allclose(orientation.Q[0], q0)
 
     def test_wrong_input_vectors(self):
         self.assertRaises(TypeError, ahrs.filters.UKF, gyr=1.0, acc=self.accelerometers)

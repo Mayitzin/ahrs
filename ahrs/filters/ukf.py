@@ -914,7 +914,7 @@ class UKF:
         Q = np.zeros((num_samples, 4))
         if self.mag is not None:
             # Estimation with MARG
-            Q[0] = ecompass(self.acc[0], self.mag[0], frame='NED', representation='quaternion')
+            Q[0] = ecompass(self.acc[0], self.mag[0], frame='NED', representation='quaternion') if self.q0 is None else self.q0/np.linalg.norm(self.q0)
             for t in range(1, num_samples):
                 Q[t] = self.update(q=Q[t-1], gyr=self.gyr[t], acc=self.acc[t], mag=self.mag[t])
         else:
