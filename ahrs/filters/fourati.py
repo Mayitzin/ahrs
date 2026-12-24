@@ -354,7 +354,7 @@ class Fourati:
             raise ValueError("mag and gyr are not the same size")
         num_samples = len(self.gyr)
         Q = np.zeros((num_samples, 4))
-        Q[0] = ecompass(self.acc[0], self.mag[0], frame='NED', representation='quaternion')
+        Q[0] = ecompass(self.acc[0], self.mag[0], frame='NED', representation='quaternion') if self.q0 is None else self.q0/np.linalg.norm(self.q0)
         for t in range(1, num_samples):
             Q[t] = self.update(Q[t-1], self.gyr[t], self.acc[t], self.mag[t])
         return Q
