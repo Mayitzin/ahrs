@@ -374,8 +374,7 @@ class WMM:
         self.height: float = height
         self.frame: str = frame
         self._guard_clauses()
-        if all([self.latitude, self.longitude]):
-            self.magnetic_field(self.latitude, self.longitude, self.height, date=self.date)
+        self.magnetic_field(self.latitude, self.longitude, self.height, date=self.date)
 
     def _guard_clauses(self) -> None:
         for item in ['latitude', 'longitude', 'height']:
@@ -822,9 +821,6 @@ class WMM:
         self.X = Xp*np.cos(lat_prime-latitude) - Zp*np.sin(lat_prime-latitude)
         self.Y = Yp
         self.Z = Xp*np.sin(lat_prime-latitude) + Zp*np.cos(lat_prime-latitude)
-        # Rotate elements if ENU frame
-        if self.frame.upper() == 'ENU':
-            self.X, self.Y, self.Z = ned2enu([self.X, self.Y, self.Z])
         # Total Intensity, Inclination and Declination (eq. 19)
         self.H = np.linalg.norm([self.X, self.Y])       # sqrt(X^2+Y^2)
         self.F = np.linalg.norm([self.H, self.Z])       # sqrt(H^2+Z^2)
@@ -836,6 +832,9 @@ class WMM:
             self.GV -= self.longitude
         if self.latitude < -55.0:
             self.GV += self.longitude
+        # Rotate only the vector if ENU frame. The angles do not depend on the frame
+        if self.frame.upper() == 'ENU':
+            self.X, self.Y, self.Z = ned2enu([self.X, self.Y, self.Z])
 
     @property
     def magnetic_elements(self) -> Dict[str, float]:
