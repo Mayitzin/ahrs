@@ -226,7 +226,7 @@ from ..utils.core import _assert_numerical_positive_variable
 
 # Reference Observations in Munich, Germany
 from ..utils.wmm import WMM
-wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT)
+wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000)
 REFERENCE_MAGNETIC_VECTOR = np.array([wmm.X, wmm.Y, wmm.Z])
 
 def _set_magnetic_field_vector(magnetic_dip: Union[int, float, list, tuple, np.ndarray]):

@@ -332,7 +332,7 @@ from ..utils.core import _assert_acc_mag_inputs
 
 # Reference Observations in Munich, Germany
 from ..utils.wmm import WMM
-MAG = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT).magnetic_elements
+MAG = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000).magnetic_elements
 
 def _assert_valid_method(method : str, valid_methods : list) -> None:
     if not isinstance(method, str):

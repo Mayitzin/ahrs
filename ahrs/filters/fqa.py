@@ -232,7 +232,7 @@ from ..utils.core import _assert_numerical_iterable
 
 # Reference Observations in Munich, Germany at current date
 from ..utils.wmm import WMM
-wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT)
+wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000)
 REFERENCE_MAGNETIC_VECTOR = np.array([wmm.X, wmm.Y, wmm.Z])
 
 def _assert_same_shapes(item1, item2, item_names: list = None) -> None:
