@@ -110,5 +110,31 @@ class TestWMM(unittest.TestCase):
             self.assertAlmostEqual(test_values['I'][i], self.wmm.I, 2, f"Expected {test_values['I'][i]:.2f}, result {self.wmm.I:.2f}")
             self.assertAlmostEqual(test_values['D'][i], self.wmm.D, 2, f"Expected {test_values['D'][i]:.2f}, result {self.wmm.D:.2f}")
 
+    def test_enu_frame(self):
+        # The frame changes the axes of the vector, but not the inclination, declination and intensities
+        test_values = self._load_test_values(os.path.join(self.base_path, "../ahrs/utils/WMM2025/WMM2025_TEST_VALUES.txt"))
+        wmm = ahrs.utils.WMM(frame='ENU')
+        for i in range(len(test_values['date'])):
+            for model in (self.wmm, wmm):
+                model.magnetic_field(test_values['latitude'][i], test_values['longitude'][i], test_values['height'][i], date=test_values['date'][i])
+            self.assertAlmostEqual(self.wmm.GV, wmm.GV, 2)
+            self.assertAlmostEqual(test_values['Y'][i], wmm.X, 1)
+            self.assertAlmostEqual(test_values['X'][i], wmm.Y, 1)
+            self.assertAlmostEqual(-test_values['Z'][i], wmm.Z, 1)
+            self.assertAlmostEqual(test_values['H'][i], wmm.H, 1)
+            self.assertAlmostEqual(test_values['F'][i], wmm.F, 1)
+            self.assertAlmostEqual(test_values['I'][i], wmm.I, 2)
+            self.assertAlmostEqual(test_values['D'][i], wmm.D, 2)
+
+    def test_equator_and_prime_meridian_in_constructor(self):
+        test_values = self._load_test_values(os.path.join(self.base_path, "../ahrs/utils/WMM2025/WMM2025_TEST_VALUES.txt"))
+        on_zero = np.flatnonzero((test_values['latitude'] == 0.0) | (test_values['longitude'] == 0.0))
+        self.assertGreater(len(on_zero), 0)
+        for i in on_zero:
+            wmm = ahrs.utils.WMM(date=test_values['date'][i], latitude=test_values['latitude'][i], longitude=test_values['longitude'][i], height=test_values['height'][i])
+            for element in ['X', 'Y', 'Z', 'H', 'F']:
+                self.assertIsNotNone(wmm.magnetic_elements[element])
+                self.assertAlmostEqual(test_values[element][i], wmm.magnetic_elements[element], 1)
+
 if __name__ == '__main__':
     unittest.main()
