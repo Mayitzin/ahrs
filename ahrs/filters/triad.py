@@ -359,7 +359,7 @@ class TRIAD:
         else:
             # Reference Observations in Munich, Germany
             from ..utils.wmm import WMM
-            mag = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT).magnetic_elements
+            mag = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000).magnetic_elements
             ref = np.array([mag['X'], mag['Y'], mag['Z']])
         return ref/np.linalg.norm(ref)
 

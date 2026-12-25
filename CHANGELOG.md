@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 ### Fixed
+- Pass the height of Munich in kilometers to `WMM` in the default magnetic references of the estimators and `Sensors`.
 - Respect explicitly requested magnetometer noise, including zero, in sensor simulations.
 
 ## [0.4.0] - 2025-10-13

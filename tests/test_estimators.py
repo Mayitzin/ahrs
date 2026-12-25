@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import sys
 import unittest
 import numpy as np
 import ahrs
@@ -9,6 +10,30 @@ THRESHOLD = 0.5
 SENSOR_DATA = ahrs.Sensors(num_samples=1000, in_degrees=False)
 REFERENCE_QUATERNIONS = SENSOR_DATA.quaternions
 REFERENCE_ROTATIONS = SENSOR_DATA.rotations
+
+class TestDefaultMagneticReference(unittest.TestCase):
+    """
+    The default reference is the magnetic field in Munich, at 521 m, not at 521 km.
+
+    The calculator of the British Geological Survey for WMM2025 gives a total
+    intensity of 48829 nT at a height of 0.521 km (on 2026-12-25), and of
+    38553 nT at 521 km. It changes by less than 100 nT per year.
+    """
+    def test_total_intensity(self):
+        self.assertAlmostEqual(np.linalg.norm(SENSOR_DATA.reference_magnetic_vector), 48829.0, delta=500.0)
+        for name in ['davenport', 'fourati', 'fqa', 'quest']:
+            module = sys.modules[f'ahrs.filters.{name}']
+            self.assertAlmostEqual(np.linalg.norm(module.REFERENCE_MAGNETIC_VECTOR), 48829.0, delta=500.0, msg=name)
+        self.assertAlmostEqual(sys.modules['ahrs.filters.flae'].MAG['F'], 48829.0, delta=500.0)
+
+    def test_direction(self):
+        wmm = ahrs.utils.WMM()      # Munich, today
+        reference = np.array([wmm.X, wmm.Y, wmm.Z])/wmm.F
+        for m_ref in [ahrs.filters.EKF().m_ref, ahrs.filters.UKF().m_ref, ahrs.filters.TRIAD().v2]:
+            np.testing.assert_allclose(m_ref, reference, atol=1e-4)
+        dip = np.radians(wmm.I)
+        for m_ref in [ahrs.filters.OLEQ(frame='ENU').m_ref, ahrs.filters.ROLEQ(frame='ENU').m_ref]:
+            np.testing.assert_allclose(m_ref, [0.0, np.cos(dip), -np.sin(dip)], atol=1e-4)
 
 class TestTRIAD(unittest.TestCase):
     def setUp(self) -> None:
@@ -217,7 +242,7 @@ class TestQUEST(unittest.TestCase):
         quest = ahrs.filters.QUEST(None, None, magnetic_dip=[1, 0, -1])
         np.testing.assert_almost_equal(quest.m_q, np.array([sq22, 0, -sq22]))
         quest = ahrs.filters.QUEST(None, None, magnetic_dip=None)
-        wmm = ahrs.utils.WMM(latitude=ahrs.MUNICH_LATITUDE, longitude=ahrs.MUNICH_LONGITUDE, height=ahrs.MUNICH_HEIGHT)
+        wmm = ahrs.utils.WMM(latitude=ahrs.MUNICH_LATITUDE, longitude=ahrs.MUNICH_LONGITUDE, height=ahrs.MUNICH_HEIGHT/1000)
         np.testing.assert_almost_equal(quest.m_q, np.array([wmm.X, wmm.Y, wmm.Z])/np.linalg.norm([wmm.X, wmm.Y, wmm.Z]))
 
     def test_wrong_input_vectors(self):

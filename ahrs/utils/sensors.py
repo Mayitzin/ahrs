@@ -23,7 +23,7 @@ from ..utils import WGS
 GENERATOR = np.random.default_rng(42)
 
 # Geomagnetic values
-wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT)
+wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000)
 REFERENCE_MAGNETIC_VECTOR = wmm.geodetic_vector
 
 # Gravitational values

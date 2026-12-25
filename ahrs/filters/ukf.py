@@ -882,7 +882,7 @@ class UKF:
         # Reference gravitational acceleration
         self.a_ref: np.ndarray = kwargs.get('a_ref', np.array([0., 0., 1.]))
         # Reference magnetic field vector
-        wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT)
+        wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000)
         self.m_ref = np.array([wmm.X, wmm.Y, wmm.Z])
         self.m_ref /= np.linalg.norm(self.m_ref)  # Normalize magnetic reference
         # Sensor data is given. Compute all

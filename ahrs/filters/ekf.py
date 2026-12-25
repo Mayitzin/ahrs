@@ -1012,7 +1012,7 @@ class EKF:
             # Local magnetic reference of Munich, Germany
             from ..common.constants import MUNICH_LATITUDE, MUNICH_LONGITUDE, MUNICH_HEIGHT
             from ..utils.wmm import WMM
-            wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT)
+            wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000)
             self.m_ref = np.array([wmm.X, wmm.Y, wmm.Z]) if frame.upper() == 'NED' else np.array([wmm.Y, wmm.X, -wmm.Z])
         elif isinstance(mref, bool):
             raise TypeError("Invalid magnetic reference. Try a float or a numpy.ndarray.")

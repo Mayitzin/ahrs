@@ -205,7 +205,7 @@ class OLEQ:
             # Local magnetic reference of Munich, Germany
             from ..common.constants import MUNICH_LATITUDE, MUNICH_LONGITUDE, MUNICH_HEIGHT
             from ..utils.wmm import WMM
-            wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT)
+            wmm = WMM(latitude=MUNICH_LATITUDE, longitude=MUNICH_LONGITUDE, height=MUNICH_HEIGHT/1000)
             cd, sd = cosd(wmm.I), sind(wmm.I)
             self.m_ref = np.array([sd, 0.0, cd]) if frame.upper() == 'NED' else np.array([0.0, cd, -sd])
         elif isinstance(mref, bool):
