@@ -3337,8 +3337,10 @@ class QuaternionArray(np.ndarray):
                 raise ValueError("The weights must be in a one-dimensional array.")
             if weights.size != q.shape[0]:
                 raise ValueError("The number of weights do not match the number of quaternions.")
-            q *= weights[:, None]
-        eigvals, eigvecs = np.linalg.eig(q.T@q)
+            M = q.T @ (weights[:, None] * q)
+        else:
+            M = q.T @ q
+        eigvals, eigvecs = np.linalg.eig(M)
         q_avg = eigvecs[:, eigvals.argmax()]
         if self.scalar_vector:
             return q_avg
