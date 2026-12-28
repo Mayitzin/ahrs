@@ -298,6 +298,17 @@ class TestQuaternionArray(unittest.TestCase):
         np.testing.assert_equal(self.Q1.z, [0.0, 0.0, 0.0, 1.0])
         np.testing.assert_equal(self.Q1.v, np.eye(4, 3, k=-1))
 
+    def test_weighted_quaternion_average(self):
+        # Integer weights should give the same rotation as repeating each sample.
+        samples = np.array([[1.0, 0.0, 0.0, 0.0], [np.sqrt(3.0)/2, 0.0, 0.0, 0.5]])
+        Q = ahrs.QuaternionArray(samples)
+        for counts in ([1, 3], [1, 1], [2, 0]):
+            with self.subTest(counts=counts):
+                expected = ahrs.QuaternionArray(np.repeat(samples, counts, axis=0)).average()
+                actual = Q.average(weights=np.array(counts, dtype=float))
+                # Eigenvectors differing only in sign represent the same attitude.
+                self.assertAlmostEqual(abs(np.dot(actual, expected)), 1.0)
+
     def test_quaternion_average(self):
         # Create 10 continuous quaternions representing rotations around the
         # Z-axis between 0 and 90 degrees and average them. The mean quaternion
