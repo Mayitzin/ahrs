@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Fixed
 - Respect explicitly requested magnetometer noise, including zero, in sensor simulations.
+- Compute inclination, declination and grivation of `WMM` before the rotation to ENU, and compute the field at latitude or longitude zero in its constructor.
+- Load the coefficients of `WMM` again when its field is computed without a date, instead of normalizing them twice.
 
 ## [0.4.0] - 2025-10-13
 ### Added
