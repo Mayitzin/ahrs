@@ -350,6 +350,24 @@ class TestQuaternionArray(unittest.TestCase):
         np.testing.assert_equal(R[2], np.diag([-1., 1., -1.]))
         np.testing.assert_equal(R[3], np.diag([-1., -1., 1.]))
 
+    def test_from_DCM_hughes(self):
+        Q = ahrs.QuaternionArray([[1., 0., 0., 0.], [0.9, 0.3, -0.2, 0.1], [0.5, -0.5, 0.5, 0.5], [0., 1., 0., 0.]])
+        R = Q.to_DCM()
+        Q_hughes = Q.from_DCM(R, method='hughes', inplace=False)
+        np.testing.assert_almost_equal(Q_hughes, Q.to_array())
+        np.testing.assert_almost_equal(Q_hughes, [ahrs.common.orientation.hughes(r) for r in R])
+
+    def test_from_DCM_hughes_half_turns(self):
+        # Half turns about axes whose components have different signs
+        axes = np.array([[1., -1., 0.], [1., 0., -1.], [0., 1., -1.], [1., -2., 3.], [-1., 2., 3.], [1., 1., 1.]])
+        axes /= np.linalg.norm(axes, axis=1)[:, None]
+        R = 2.0*axes[:, :, None]*axes[:, None, :] - np.identity(3)
+        hughes = ahrs.common.orientation.hughes
+        for Q in (hughes(R), np.array([hughes(r) for r in R])):
+            np.testing.assert_almost_equal(Q[:, 0], 0.0)
+            # q and -q are the same rotation
+            np.testing.assert_almost_equal(np.abs(np.sum(Q[:, 1:]*axes, axis=1)), 1.0)
+
     def test_slerp_nan(self):
         Q = ahrs.QuaternionArray([[1., 0., 0., 0.], [1., 0., 0., 0.], [0., 0., 0., 1.]])
         Q[1] = np.nan
