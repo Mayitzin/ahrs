@@ -79,12 +79,15 @@ Finally, the estimations are merged using a complementary filter with a
 controlling parameter, :math:`\\alpha`, in the range :math:`[0, 1]`:
 
 .. math::
-    \\boldsymbol{\\theta} = \\alpha\\boldsymbol{\\theta}_\\omega + (1 - \\alpha)\\boldsymbol{\\theta}_{am}
+    \\boldsymbol{\\theta} = \\boldsymbol{\\theta}_\\omega + (1 - \\alpha)
+    \\operatorname{wrap}(\\boldsymbol{\\theta}_{am} - \\boldsymbol{\\theta}_\\omega)
 
 where :math:`\\boldsymbol{\\theta}_\\omega` is the attitude estimated from the
 gyroscope, :math:`\\boldsymbol{\\theta}_{am}` is the attitude estimated from
 the accelerometer and the magnetometer, and :math:`\\alpha` is the gain of the
-filter.
+filter. Here :math:`\\operatorname{wrap}` maps each angular difference to
+:math:`[-\\pi, \\pi)` so that the correction follows the shorter arc. The
+estimate itself can remain continuous across :math:`\\pm\\pi`.
 
 The filter gain must be a floating value within the range :math:`[0.0, 1.0]`.
 It can be seen that when :math:`\\alpha=0`, the attitude is estimated entirely
@@ -201,26 +204,18 @@ class Complementary:
             raise ValueError(f"All inputs must have at least two observations.")
         if self.acc.shape != self.gyr.shape:
             raise ValueError(f"Could not operate on acc array of shape {self.acc.shape} and gyr array of shape {self.gyr.shape}.")
+        if self.mag is not None and self.mag.shape != self.gyr.shape:
+            raise ValueError(f"Could not operate on mag array of shape {self.mag.shape} and gyr array of shape {self.gyr.shape}.")
         W = np.zeros_like(self.acc)
-        if self.mag is None:
-            # Estimation with IMU only (Gyroscopes and Accelerometers)
-            W2 = self.am_estimation(self.acc)
-            W[0] = W2[0] if self.w0 is None else self.w0
-        else:
-            # Estimation with MARG (IMU and Magnetometer)
-            if self.mag.shape != self.gyr.shape:
-                raise ValueError(f"Could not operate on mag array of shape {self.mag.shape} and gyr array of shape {self.gyr.shape}.")
-            W2 = self.am_estimation(self.acc, self.mag)
-            W[0] = W2[0] if self.w0 is None else self.w0
-        # Complemetary filter
-        if self.mag is None:
-            # Estimation with IMU only (Gyroscopes and Accelerometers)
-            for i in range(1, len(W)):
-                W[i, :2] = (W[i-1, :2] + self.gyr[i, :2]*self.Dt)*self.gain + W2[i, :2]*(1.0-self.gain)
-            return W
-        # Estimation with MARG (IMU and Magnetometer)
+        W2 = self.am_estimation(self.acc, self.mag)
+        W[0] = W2[0] if self.w0 is None else self.w0
+        # Without a magnetometer only roll and pitch are estimated.
+        axes = 2 if self.mag is None else 3
         for i in range(1, len(W)):
-            W[i] = (W[i-1] + self.gyr[i]*self.Dt)*self.gain + W2[i]*(1.0-self.gain)
+            predicted = W[i-1, :axes] + self.gyr[i, :axes]*self.Dt
+            # Wrap the correction to follow the shorter arc across +/- pi.
+            delta = (W2[i, :axes] - predicted + np.pi) % (2.0*np.pi) - np.pi
+            W[i, :axes] = predicted + (1.0-self.gain)*delta
         return W
 
     def am_estimation(self, acc: np.ndarray, mag: np.ndarray = None) -> np.ndarray:
