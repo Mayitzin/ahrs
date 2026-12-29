@@ -1023,6 +1023,21 @@ class TestComplementary(unittest.TestCase):
         orientation = ahrs.filters.Complementary(gyr=self.sensors.gyroscopes, acc=self.sensors.accelerometers, mag=self.sensors.magnetometers)
         self.assertLess(np.nanmean(ahrs.utils.metrics.qad(self.sensors.quaternions, orientation.Q)), THRESHOLD)
 
+    def test_yaw_crosses_wrap(self):
+        yaw = np.deg2rad([179.0, -179.0])
+        acc = np.array([[0.0, 0.0, 1.0]]*2)
+        mag = np.column_stack((np.cos(yaw), -np.sin(yaw), np.zeros(2)))
+        orientation = ahrs.filters.Complementary(gyr=np.zeros_like(acc), acc=acc, mag=mag, gain=0.5)
+        np.testing.assert_allclose(orientation.W[:, 2], np.deg2rad([179.0, 180.0]))
+
+    def test_roll_crosses_wrap_without_magnetometer(self):
+        roll = np.deg2rad([-179.0, 179.0])
+        acc = np.column_stack((np.zeros(2), np.sin(roll), np.cos(roll)))
+        gyr = np.array([[0.0, 0.0, 1.0]]*2)
+        orientation = ahrs.filters.Complementary(gyr=gyr, acc=acc, gain=0.5)
+        np.testing.assert_allclose(orientation.W[:, 0], np.deg2rad([-179.0, -180.0]))
+        np.testing.assert_array_equal(orientation.W[:, 2], np.zeros(2))
+
     def test_wrong_input_vectors(self):
         self.assertRaises(TypeError, ahrs.filters.Complementary, gyr=1.0, acc=self.sensors.accelerometers)
         self.assertRaises(TypeError, ahrs.filters.Complementary, gyr="self.sensors.gyroscopes", acc=self.sensors.accelerometers)
