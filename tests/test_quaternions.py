@@ -359,6 +359,59 @@ class TestQuaternionArray(unittest.TestCase):
                                            [0, 0, 0, 1]])
         np.testing.assert_almost_equal(Q_slerp, expected_interpolation)
 
+    def test_slerp_nan_without_gaps(self):
+        Q = ahrs.QuaternionArray([[1., 0., 0., 0.], [0., 0., 0., 1.]])
+        original = Q.to_array().copy()
+        result = Q.slerp_nan(inplace=False)
+        self.assertFalse(np.shares_memory(result, Q))
+        np.testing.assert_array_equal(result, original)
+        self.assertIsNone(Q.slerp_nan())
+        np.testing.assert_array_equal(Q.to_array(), original)
+
+    def test_slerp_nan_unbounded_gap(self):
+        for index in (0, -1):
+            with self.subTest(index=index):
+                Q = ahrs.QuaternionArray([[1., 0., 0., 0.], [1., 0., 0., 0.], [0., 0., 0., 1.]])
+                Q[index] = np.nan
+                original = Q.to_array().copy()
+                np.testing.assert_array_equal(Q.slerp_nan(inplace=False), original)
+                self.assertIsNone(Q.slerp_nan())
+                np.testing.assert_array_equal(Q.to_array(), original)
+
+    def test_slerp_nan_only_fills_bounded_gaps(self):
+        # Yaw in 20 degree steps, with two interior gaps and missing endpoints.
+        half_yaw = np.deg2rad(np.arange(8)*10.)
+        expected = np.zeros((8, 4))
+        expected[:, 0] = np.cos(half_yaw)
+        expected[:, 3] = np.sin(half_yaw)
+        Q = ahrs.QuaternionArray(expected)
+        Q[[0, 2, 3, 5, 7]] = np.nan
+        original = Q.to_array().copy()
+        expected[[0, 7]] = np.nan
+        np.testing.assert_allclose(Q.slerp_nan(inplace=False), expected)
+        np.testing.assert_array_equal(Q.to_array(), original)
+        self.assertIsNone(Q.slerp_nan())
+        np.testing.assert_allclose(Q.to_array(), expected)
+
+    def test_slerp_nan_all_missing(self):
+        Q = ahrs.QuaternionArray(np.tile([1., 0., 0., 0.], (3, 1)))
+        Q[:] = np.nan
+        self.assertTrue(np.isnan(Q.slerp_nan(inplace=False)).all())
+        self.assertIsNone(Q.slerp_nan())
+        self.assertTrue(np.isnan(Q.to_array()).all())
+
+    def test_slerp_nan_sign_changes_leave_input_untouched(self):
+        expected = np.tile([1., 0., 0., 0.], (6, 1))
+        Q = ahrs.QuaternionArray(expected)
+        Q[1] = np.nan
+        Q[[2, 4]] *= -1
+        Q[5, 2] = expected[5, 2] = np.nan  # Preserve the partially missing last row.
+        original = Q.to_array().copy()
+        np.testing.assert_array_equal(Q.slerp_nan(inplace=False), expected)
+        np.testing.assert_array_equal(Q.to_array(), original)
+        self.assertIsNone(Q.slerp_nan())
+        np.testing.assert_array_equal(Q.to_array(), expected)
+
 class TestSLERP(unittest.TestCase):
     def setUp(self) -> None:
         self.q1 = ahrs.Quaternion([1.0, 0.0, 0.0, 0.0])
