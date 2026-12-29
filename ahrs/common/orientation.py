@@ -1095,8 +1095,10 @@ def hughes(C: np.ndarray) -> np.ndarray:
         if np.isclose(tr, 3.0):
             return np.array([1., 0., 0., 0.])   # No rotation. DCM is identity.
         n = 0.5*np.sqrt(1.0 + tr)               # (eq. 15)
-        if np.isclose(n, 0):                    # trace = -1: q_w = 0 (Pure Quaternion)
-            e = np.sqrt((1.0+np.diag(C))/2.0)
+        if np.isclose(n, 0, atol=1e-7):         # trace = -1: q_w = 0 (Pure Quaternion). Its rounding error is ~sqrt(eps)
+            S = C + np.identity(3)              # C + I = 2ee^T
+            e = S[np.argmax(np.diag(S))]        # Any non-zero row is parallel to e. Take the largest one
+            return np.array([0.0, *(e/np.linalg.norm(e))])
         else:
             e = np.array([C[1, 2]-C[2, 1], C[2, 0]-C[0, 2], C[0, 1]-C[1, 0]])/(4*n)    # (eq. 16)
         if n > 0:
@@ -1107,13 +1109,18 @@ def hughes(C: np.ndarray) -> np.ndarray:
     tr = np.clip(np.trace(C, axis1=1, axis2=2), -1.0, 3.0)
     Q = np.zeros((C.shape[0], 4))
     Q[:, 0] = 0.5*np.sqrt(1.0 + tr)             # (eq. 15)
-    is_pure = np.isclose(Q[:, 0], 0.0)
+    is_pure = np.isclose(Q[:, 0], 0.0, atol=1e-7)
     Q_w = np.where(is_pure, 1.0, Q[:, 0])       # Vector parts divided by one, when pure quaternion
     Q[:, 1] = np.array(C[:, 1, 2]-C[:, 2, 1])   # (eq. 16)
     Q[:, 2] = np.array(C[:, 2, 0]-C[:, 0, 2])
     Q[:, 3] = np.array(C[:, 0, 1]-C[:, 1, 0])
     Q[:, 1:] /= -4.0*Q_w[:, None]               # Vector part multiplied by -1, as with a single DCM
-    Q[is_pure, 1:] = np.sqrt((1.0+np.diagonal(C[is_pure], axis1=1, axis2=2))/2.0)
+    if is_pure.any():
+        S = C[is_pure] + np.identity(3)         # C + I = 2ee^T
+        rows = np.argmax(np.diagonal(S, axis1=1, axis2=2), axis=1)
+        e = S[np.arange(len(S)), rows]          # Any non-zero row is parallel to e. Take the largest one
+        Q[is_pure, 0] = 0.0
+        Q[is_pure, 1:] = e / np.linalg.norm(e, axis=1)[:, None]
     return Q / np.linalg.norm(Q, axis=1)[:, None]
 
 def sarabandi(dcm: np.ndarray, eta: float = 0.0) -> np.ndarray:
