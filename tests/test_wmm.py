@@ -136,5 +136,15 @@ class TestWMM(unittest.TestCase):
                 self.assertIsNotNone(wmm.magnetic_elements[element])
                 self.assertAlmostEqual(test_values[element][i], wmm.magnetic_elements[element], 1)
 
+    def test_field_again_without_date(self):
+        # Without a date the model keeps its own, and a second call gives the same field
+        for latitude, longitude in ((0.0, 0.0), (48.0, 11.0)):
+            wmm = ahrs.utils.WMM(date=2025.0, latitude=latitude, longitude=longitude, height=0.0)
+            expected = ahrs.utils.WMM(date=2025.0, latitude=10.0, longitude=20.0, height=0.0)
+            for _ in range(2):
+                wmm.magnetic_field(10.0, 20.0, height=0.0, date=None)
+                for element in ['X', 'Y', 'Z']:
+                    self.assertAlmostEqual(expected.magnetic_elements[element], wmm.magnetic_elements[element], 6)
+
 if __name__ == '__main__':
     unittest.main()

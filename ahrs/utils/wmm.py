@@ -374,7 +374,7 @@ class WMM:
         self.height: float = height
         self.frame: str = frame
         self._guard_clauses()
-        self.magnetic_field(self.latitude, self.longitude, self.height, date=self.date)
+        self.magnetic_field(self.latitude, self.longitude, self.height, date=None)
 
     def _guard_clauses(self) -> None:
         for item in ['latitude', 'longitude', 'height']:
@@ -769,6 +769,8 @@ class WMM:
         """
         if date is not None:
             self.reset_coefficients(date)
+        else:   # They are normalized in place below, so they have to be loaded again
+            self.load_coefficients(self.wmm_filename)
         self.latitude = latitude
         self.longitude = longitude
         self.height = height
