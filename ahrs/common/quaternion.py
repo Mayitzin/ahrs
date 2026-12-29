@@ -3383,13 +3383,17 @@ class QuaternionArray(np.ndarray):
                          [ 0.17094453, -0.3723117 ,  0.54109885, -0.73442086],
                          [ 0.1862619 , -0.38421818,  0.5260265 , -0.73551276]])
         """
-        q_diff = np.diff(self.array, axis=0)
+        self._remove_jumps(self.array)
+
+    @staticmethod
+    def _remove_jumps(array: np.ndarray) -> None:
+        q_diff = np.diff(array, axis=0)
         jumps = np.nonzero(np.where(np.linalg.norm(q_diff, axis=1)>1, 1, 0))[0]+1
         if len(jumps) % 2:
             jumps = np.append(jumps, [len(q_diff)+1])
         jump_pairs = jumps.reshape((len(jumps)//2, 2))
         for j in jump_pairs:
-            self.array[j[0]:j[1]] *= -1.0
+            array[j[0]:j[1]] *= -1.0
 
     def rotate_by(self, q: np.ndarray, inplace: bool = False, order: str = 'H') -> np.ndarray:
         """
@@ -3512,7 +3516,12 @@ class QuaternionArray(np.ndarray):
 
     def slerp_nan(self, inplace: bool = True) -> np.ndarray:
         """
-        SLERP over NaN values in Quaternion array.
+        Interpolate missing quaternions between two valid samples using SLERP.
+
+        Leading and trailing gaps remain unchanged. After filling interior
+        gaps, sign correction may negate valid quaternions without changing
+        the rotations they represent. If there are no interior gaps, the
+        values are left unchanged.
 
         Parameters
         ----------
@@ -3547,19 +3556,23 @@ class QuaternionArray(np.ndarray):
                          [ 0.17094453, -0.3723117 ,  0.54109885, -0.73442086],
                          [ 0.1862619 , -0.38421818,  0.5260265 , -0.73551276]])
         """
-        self.remove_jumps()
+        gaps = get_nan_intervals(self.array)
+        first, stop = 0, len(self.array)
+        if gaps and gaps[0][0] == 0:
+            first = gaps.pop(0)[1]+1
+        if gaps and gaps[-1][1] == stop-1:
+            stop = gaps.pop()[0]
+        if not gaps:
+            return None if inplace else np.copy(self.array)
         interpolated_quaternions = np.copy(self.array)
-        nan_intervals = get_nan_intervals(self.array)
-        if len(nan_intervals) == 0:
-            if inplace:
-                return None
-            return interpolated_quaternions
-        for interval in nan_intervals:
-            interpolated_quaternions[interval[0]:interval[1]+1] = slerp(
-                self.array[interval[0]-1],
-                self.array[interval[1]+1],
-                t_array=np.linspace(0, 1, interval[1]-interval[0]+3)[1:-1]
-                )
+        for start, end in gaps:
+            interpolated_quaternions[start:end+1] = slerp(
+                self.array[start-1],
+                self.array[end+1],
+                t_array=np.linspace(0, 1, end-start+3)[1:-1]
+            )
+        # Resolve sign changes across the filled gaps without modifying the input.
+        self._remove_jumps(interpolated_quaternions[first:stop])
         if inplace:
             self.array[:] = interpolated_quaternions
             return None
