@@ -337,13 +337,8 @@ class OLEQ:
         mag = np.copy(mag)/m_norm
         sum_aW = self.a[0]*self.WW(acc, self.a_ref) + self.a[1]*self.WW(mag, self.m_ref) # (eq. 31)
         R = 0.5*(np.identity(4) + sum_aW)       # (eq. 33)
-        q = np.random.random(4)-0.5             # "random" quaternion (eq. 25)
-        q /= np.linalg.norm(q)
-        last_q = np.array([1., 0., 0., 0.])
-        i = 0
-        while np.linalg.norm(q-last_q) > 1e-8 and i <= 20:
-            last_q = q
-            q = R @ last_q                      # (eq. 24)
-            q /= np.linalg.norm(q)
-            i += 1
-        return q/np.linalg.norm(q)
+        # The recursion q = R @ q (eq. 24) converges to the eigenvector of the
+        # largest eigenvalue of R. It can take hundreds of iterations (e.g. with
+        # unequal weights), so this limit is computed directly.
+        q = np.linalg.eigh(R)[1][:, -1]
+        return q if q[0] >= 0 else -q
