@@ -1177,6 +1177,14 @@ class TestOLEQ(unittest.TestCase):
         self.assertIsNone(oleq.estimate(acc=self.accelerometers[0], mag=[0., 0., 0.]))
         self.assertIsNone(oleq.estimate(acc=[0., 0., 0.], mag=self.magnetometers[0]))
 
+    def test_method_estimate_converges(self):
+        attitudes = ahrs.QuaternionArray(np.random.default_rng(42).standard_normal((50, 4)))
+        for weights in [[1.0, 1.0], [0.5, 0.5], [0.8, 0.2], [0.2, 0.8]]:
+            oleq = ahrs.filters.OLEQ(weights=np.array(weights))
+            for q_true, R in zip(attitudes.array, attitudes.to_DCM()):
+                q = oleq.estimate(acc=R.T @ oleq.a_ref, mag=R.T @ oleq.m_ref)
+                self.assertAlmostEqual(abs(q @ q_true), 1.0)
+
 class TestROLEQ(unittest.TestCase):
     def setUp(self) -> None:
         # Synthetic sensor data
