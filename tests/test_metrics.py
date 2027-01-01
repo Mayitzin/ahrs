@@ -148,5 +148,17 @@ class TestQad(unittest.TestCase):
         self.assertRaises(ValueError, ahrs.utils.qad, ahrs.Quaternion(), np.identity(2))
         self.assertRaises(ValueError, ahrs.utils.qad, np.zeros(4), np.zeros(3))
 
+
+def test_ah_integer_quat():
+    import numpy as np
+    from ahrs.utils.metrics import qad, qcip, qdist, qeip
+
+    q = np.array([1, 0, 0, 0])
+    r = np.array([0, 1, 0, 0])
+    for f, expected in ((qad, np.pi), (qcip, np.pi/2), (qdist, np.sqrt(2)), (qeip, 1.)):
+        np.testing.assert_allclose(f(q, r), expected)
+        np.testing.assert_allclose(f(q[None], r[None]), [expected])
+
+
 if __name__ == "__main__":
     unittest.main()
