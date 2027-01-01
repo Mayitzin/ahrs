@@ -304,19 +304,17 @@ def llf2ecef(lat: float, lon: float) -> np.ndarray:
     Parameters
     ----------
     lat : float
-        Latitude.
+        Latitude in radians.
     lon : float
-        Longitude.
+        Longitude in radians.
 
     Returns
     -------
     R : numpy.ndarray
-        Rotation Matrix.
+        Rotation matrix for the local east, north, up basis.
     """
-    return np.array([
-        [-np.sin(lat), -np.sin(lon)*np.cos(lat), np.cos(lon)*np.cos(lat)],
-        [ np.cos(lat), -np.sin(lon)*np.sin(lat), np.cos(lon)*np.sin(lat)],
-        [         0.0,              np.cos(lon),             np.sin(lon)]])
+    return ecef2llf(lat, lon).T
+
 
 def ecef2llf(lat: float, lon: float) -> np.ndarray:
     """
@@ -325,19 +323,22 @@ def ecef2llf(lat: float, lon: float) -> np.ndarray:
     Parameters
     ----------
     lat : float
-        Latitude.
+        Latitude in radians.
     lon : float
-        Longitude.
+        Longitude in radians.
 
     Returns
     -------
     R : numpy.ndarray
-        Rotation Matrix.
+        Rotation matrix for the local east, north, up basis.
     """
+    slat, clat = np.sin(lat), np.cos(lat)
+    slon, clon = np.sin(lon), np.cos(lon)
     return np.array([
-        [            -np.sin(lat),              np.cos(lat),         0.0],
-        [-np.sin(lon)*np.cos(lat), -np.sin(lon)*np.sin(lat), np.cos(lon)],
-        [ np.cos(lon)*np.cos(lat),  np.cos(lon)*np.sin(lat), np.sin(lon)]])
+        [-slon, clon, 0.0],
+        [-slat*clon, -slat*slon, clat],
+        [clat*clon, clat*slon, slat]])
+
 
 def ecef2lla(x: float, y: float, z: float, a: float = EARTH_EQUATOR_RADIUS, b: float = EARTH_POLAR_RADIUS) -> np.ndarray:
     """Synonym of :func:`ecef2geodetic`."""
