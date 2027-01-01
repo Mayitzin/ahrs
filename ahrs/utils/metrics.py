@@ -268,6 +268,15 @@ def angular_distance(R1: np.ndarray, R2: np.ndarray) -> float:
     R1R2T = DCM(R1@R2.T)
     return np.linalg.norm(R1R2T.log)
 
+def _metric_quaternion_copies(q1, q2):
+    _quaternions_guard_clauses(q1, q2)
+    a, b = np.copy(q1), np.copy(q2)
+    if a.dtype.kind in "iu":
+        a = a.astype(float)
+    if b.dtype.kind in "iu":
+        b = b.astype(float)
+    return a, b
+
 def qdist(q1: np.ndarray, q2: np.ndarray) -> float:
     """
     Euclidean distance between two unit quaternions as defined in
@@ -314,8 +323,7 @@ def qdist(q1: np.ndarray, q2: np.ndarray) -> float:
     >>> ahrs.utils.qdist(q1, -q1)
     0.0
     """
-    _quaternions_guard_clauses(q1, q2)
-    q1, q2 = np.copy(q1), np.copy(q2)
+    q1, q2 = _metric_quaternion_copies(q1, q2)
     if q1.ndim == 1:
         q1 /= np.linalg.norm(q1)
         q2 /= np.linalg.norm(q2)
@@ -371,8 +379,7 @@ def qeip(q1: np.ndarray, q2: np.ndarray) -> float:
     >>> ahrs.utils.qeip(q1, -q1)
     0.0
     """
-    _quaternions_guard_clauses(q1, q2)
-    q1, q2 = np.copy(q1), np.copy(q2)
+    q1, q2 = _metric_quaternion_copies(q1, q2)
     if q1.ndim == 1:
         q1 /= np.linalg.norm(q1)
         q2 /= np.linalg.norm(q2)
@@ -425,8 +432,7 @@ def qcip(q1: np.ndarray, q2: np.ndarray) -> float:
     >>> ahrs.utils.qcip(q1, -q1)
     0.0
     """
-    _quaternions_guard_clauses(q1, q2)
-    q1, q2 = np.copy(q1), np.copy(q2)
+    q1, q2 = _metric_quaternion_copies(q1, q2)
     if q1.ndim == 1:
         q1 /= np.linalg.norm(q1)
         q2 /= np.linalg.norm(q2)
@@ -481,8 +487,7 @@ def qad(q1: np.ndarray, q2: np.ndarray) -> float:
     0.0
 
     """
-    _quaternions_guard_clauses(q1, q2)
-    q1, q2 = np.copy(q1), np.copy(q2)
+    q1, q2 = _metric_quaternion_copies(q1, q2)
     if q1.ndim == 1:
         q1 /= np.linalg.norm(q1)
         q2 /= np.linalg.norm(q2)
