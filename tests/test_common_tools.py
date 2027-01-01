@@ -6,6 +6,16 @@ import ahrs
 # Often used constants
 SQ22 = np.sqrt(2)/2
 
+
+def test_ah_tangent():
+    import numpy as np
+    from ahrs.common import frames
+
+    enu = [[-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]]
+    np.testing.assert_allclose(frames.ecef2llf(0., np.pi/2), enu, atol=1e-14)
+    np.testing.assert_allclose(frames.llf2ecef(0., np.pi/2), np.transpose(enu), atol=1e-14)
+
+
 class TestGeometry(unittest.TestCase):
     def test_geometry_circle_default(self):
         circle = ahrs.common.geometry.circle([0, 0])
