@@ -354,10 +354,9 @@ def eci2ecef(w: float, t: float = 0) -> np.ndarray:
     t : float, default: 0.0
         Time since reference epoch.
     """
-    return np.array([
-        [ np.cos(w)*t, np.sin(w)*t, 0.0],
-        [-np.sin(w)*t, np.cos(w)*t, 0.0],
-        [         0.0,         0.0, 1.0]])
+    angle = w*t
+    c, s = np.cos(angle), np.sin(angle)
+    return np.array([[c, s, 0.0], [-s, c, 0.0], [0.0, 0.0, 1.0]])
 
 def ecef2enu(x: float, y: float, z: float, lat: float, lon: float, h: float, a: float = EARTH_EQUATOR_RADIUS, b: float = EARTH_POLAR_RADIUS) -> np.ndarray:
     """
