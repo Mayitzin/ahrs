@@ -43,6 +43,16 @@ class TestGeometry(unittest.TestCase):
         self.assertAlmostEqual(ellipse[:-1, 0].mean(), 1.0)
         self.assertAlmostEqual(ellipse[:-1, 1].mean(), 1.0)
 
+
+def test_ah_epoch():
+    import numpy as np
+    from ahrs.common import frames
+
+    np.testing.assert_allclose(frames.eci2ecef(0.5), np.eye(3))
+    np.testing.assert_allclose(frames.eci2ecef(np.pi/4, 2),
+                               [[0, 1, 0], [-1, 0, 0], [0, 0, 1]], atol=1e-14)
+
+
 class TestFrames(unittest.TestCase):
     def setUp(self):
         self.lla_coords = [48.8562, 2.3508, 67.4]
